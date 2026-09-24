@@ -412,18 +412,20 @@ func CompositeResourceStatusProps(s v1.CompositeResourceScope) map[string]extv1.
 		},
 	}
 
-	// What ordering is holding back, for every scope. Unlike spec, status
-	// isn't shared with fields the user writes, so there is nothing for a
-	// crossplane stanza to keep this apart from - conditions, the machinery
-	// field that is already here, sits at the top of status too.
-	props["pendingResources"] = pendingResourcesProps(s == v1.CompositeResourceScopeNamespaced)
-
 	switch s {
 	case v1.CompositeResourceScopeNamespaced, v1.CompositeResourceScopeCluster:
 		// Modern XRs don't have connection details or support claims. They
-		// report Crossplane machinery under status.crossplane.
-		props["crossplane"] = crossplaneStatusProps()
+		// report Crossplane machinery under status.crossplane, the way they
+		// configure it under spec.crossplane: the deletion policy they
+		// recorded, and what ordering is holding back.
+		c := crossplaneStatusProps()
+		c.Properties["pendingResources"] = pendingResourcesProps(s == v1.CompositeResourceScopeNamespaced)
+		props["crossplane"] = c
 	case v1.CompositeResourceScopeLegacyCluster:
+		// Legacy XRs keep their machinery at the top of status, as they do in
+		// spec.
+		props["pendingResources"] = pendingResourcesProps(false)
+
 		// Legacy XRs don't use status.crossplane, and support claims.
 		props["connectionDetails"] = extv1.JSONSchemaProps{
 			Type: "object",
