@@ -21,6 +21,7 @@ import (
 	"math/rand"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
@@ -29,6 +30,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/sets"
+	"k8s.io/client-go/discovery"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -625,15 +627,48 @@ type mrManaged struct {
 }
 
 func defaultMRManaged(m manager.Manager, mg resource.Managed) mrManaged {
+	var ro []APISimpleReferenceResolverOption
+	if p := typeConverterProviderFor(m); p != nil {
+		ro = append(ro, WithTypeConverterProvider(p))
+	}
+
 	return mrManaged{
 		CriticalAnnotationUpdater:  NewRetryingCriticalAnnotationUpdater(m.GetClient()),
 		Finalizer:                  resource.NewAPIFinalizer(m.GetClient(), FinalizerName),
 		Initializer:                NewNameAsExternalName(m.GetClient()),
-		ReferenceResolver:          NewAPISimpleReferenceResolver(m.GetClient()),
+		ReferenceResolver:          NewAPISimpleReferenceResolver(m.GetClient(), ro...),
 		ConnectionPublisher:        NewAPISecretPublisher(m.GetClient(), m.GetScheme()),
 		LocalConnectionPublisher:   NewAPILocalSecretPublisher(m.GetClient(), m.GetScheme()),
 		ProviderConfigUsageCleaner: defaultProviderConfigUsageCleaner(m, mg),
 	}
+}
+
+// typeConverterProviders holds one OpenAPITypeConverterProvider per manager
+// config, so all reconcilers of a manager share each GroupVersion's schema.
+var typeConverterProviders sync.Map //nolint:gochecknoglobals // A process-wide cache, keyed by *rest.Config.
+
+// typeConverterProviderFor returns the type converter provider shared by the
+// reconcilers of the supplied manager, or nil if the manager has no config or
+// no discovery client can be built. The resolver then applies only the fields
+// that changed, as before.
+func typeConverterProviderFor(m manager.Manager) TypeConverterProvider {
+	cfg := m.GetConfig()
+	if cfg == nil {
+		return nil
+	}
+
+	if p, ok := typeConverterProviders.Load(cfg); ok {
+		return p.(*OpenAPITypeConverterProvider) //nolint:forcetypeassert // Only this function stores values.
+	}
+
+	dc, err := discovery.NewDiscoveryClientForConfig(cfg)
+	if err != nil {
+		return nil
+	}
+
+	p, _ := typeConverterProviders.LoadOrStore(cfg, NewOpenAPITypeConverterProvider(dc.OpenAPIV3()))
+
+	return p.(*OpenAPITypeConverterProvider) //nolint:forcetypeassert // Only this function stores values.
 }
 
 // defaultProviderConfigUsageCleaner returns the cleaner that protects and

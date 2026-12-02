@@ -25,13 +25,18 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/managedfields"
 	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
+	"sigs.k8s.io/structured-merge-diff/v6/typed"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/errors"
+	"github.com/crossplane/crossplane-runtime/v2/pkg/logging"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 )
@@ -53,6 +58,15 @@ const (
 	errUpdateManagedStatus       = "cannot update managed resource status"
 	errResolveReferences         = "cannot resolve references"
 	errUpdateCriticalAnnotations = "cannot update critical annotations"
+	errTypeConverter             = "cannot get the type converter"
+	errObjectToTyped             = "cannot convert the existing object to a typed value"
+	errResolvedToTyped           = "cannot convert the resolved object to a typed value"
+	errGetGVK                    = "cannot get the GroupVersionKind of the managed resource"
+	errParseManagedFields        = "cannot parse the managed fields of the reference resolver"
+	errApplyNotObject            = "the reference resolution apply document is not a JSON object"
+	errMarshalApply              = "cannot marshal the reference resolution apply document into JSON"
+	errCompareTyped              = "cannot compare the existing and resolved objects"
+	errNotObject                 = "managed resource is not a Kubernetes object"
 )
 
 // NameAsExternalName writes the name of the managed resource to
@@ -198,13 +212,48 @@ func (a *APILocalSecretPublisher) UnpublishConnection(_ context.Context, _ resou
 // any.
 type APISimpleReferenceResolver struct {
 	client client.Client
+	types  TypeConverterProvider
+	log    logging.Logger
+}
+
+// A TypeConverterProvider returns the structured-merge-diff type converter for
+// the supplied GroupVersion.
+type TypeConverterProvider interface {
+	TypeConverterFor(ctx context.Context, gv schema.GroupVersion) (managedfields.TypeConverter, error)
+}
+
+// An APISimpleReferenceResolverOption configures an
+// APISimpleReferenceResolver.
+type APISimpleReferenceResolverOption func(*APISimpleReferenceResolver)
+
+// WithTypeConverterProvider specifies how the resolver gets the schema of a
+// managed resource. With a provider the resolver re-applies the fields it
+// already owns along with newly resolved ones, so server-side apply does not
+// drop references resolved on earlier reconciles. Without one the resolver
+// applies only the fields that changed during resolution.
+func WithTypeConverterProvider(p TypeConverterProvider) APISimpleReferenceResolverOption {
+	return func(a *APISimpleReferenceResolver) {
+		a.types = p
+	}
+}
+
+// WithResolverLogger specifies how the resolver should log messages.
+func WithResolverLogger(l logging.Logger) APISimpleReferenceResolverOption {
+	return func(a *APISimpleReferenceResolver) {
+		a.log = l
+	}
 }
 
 // NewAPISimpleReferenceResolver returns a ReferenceResolver that resolves
 // references from one managed resource to others by calling the referencing
 // resource's ResolveReferences method, if any.
-func NewAPISimpleReferenceResolver(c client.Client) *APISimpleReferenceResolver {
-	return &APISimpleReferenceResolver{client: c}
+func NewAPISimpleReferenceResolver(c client.Client, o ...APISimpleReferenceResolverOption) *APISimpleReferenceResolver {
+	a := &APISimpleReferenceResolver{client: c, log: logging.NewNopLogger()}
+	for _, fn := range o {
+		fn(a)
+	}
+
+	return a
 }
 
 func prepareJSONMerge(existing, resolved runtime.Object) ([]byte, error) {
@@ -259,7 +308,155 @@ func (a *APISimpleReferenceResolver) ResolveReferences(ctx context.Context, mg r
 		return err
 	}
 
+	if patch, err = a.withOwnedFields(ctx, existing, mg, patch); err != nil {
+		return err
+	}
+
 	return errors.Wrap(a.client.Patch(ctx, mg, client.RawPatch(types.ApplyPatchType, patch), client.FieldOwner(fieldOwnerAPISimpleRefResolver), client.ForceOwnership), errPatchManaged)
+}
+
+// withOwnedFields returns an apply document holding the fields the resolver
+// already owns in existing plus the fields resolution added or changed in
+// resolved, taken from resolved using its schema. Unlike a JSON merge diff,
+// this keeps only the changed items of a map list, not the whole list.
+//
+// It returns the supplied diff-only patch if there is no type converter
+// provider, or if the objects can't be converted to or compared as typed
+// values. It returns an error if the provider can't get the schema, for
+// example because a just-installed CRD isn't published yet; falling back
+// then would make the resolver own the fields of the whole diff for good.
+func (a *APISimpleReferenceResolver) withOwnedFields(ctx context.Context, existing, resolved runtime.Object, patch []byte) ([]byte, error) {
+	if a.types == nil {
+		return patch, nil
+	}
+
+	// A typed object read without the cache may have no GVK. Look it up and
+	// set it on copies of both objects, so neither caller object is mutated.
+	gvk := existing.GetObjectKind().GroupVersionKind()
+	if gvk.Empty() {
+		var err error
+		if gvk, err = a.client.GroupVersionKindFor(existing); err != nil {
+			a.log.Debug("Cannot build a schema-aware reference resolution apply; applying only the changed fields", "error", errors.Wrap(err, errGetGVK))
+			return patch, nil
+		}
+	}
+
+	tc, err := a.types.TypeConverterFor(ctx, gvk.GroupVersion())
+	if err != nil {
+		return nil, errors.Wrap(err, errTypeConverter)
+	}
+
+	existing = existing.DeepCopyObject()
+	existing.GetObjectKind().SetGroupVersionKind(gvk)
+	resolved = resolved.DeepCopyObject()
+	resolved.GetObjectKind().SetGroupVersionKind(gvk)
+
+	out, err := typedApply(tc, gvk, existing, resolved)
+	if err != nil {
+		a.log.Debug("Cannot build a schema-aware reference resolution apply; applying only the changed fields", "error", err, "gvk", gvk.String())
+		return patch, nil
+	}
+
+	return out, nil
+}
+
+func typedApply(tc managedfields.TypeConverter, gvk schema.GroupVersionKind, existing, resolved runtime.Object) ([]byte, error) {
+	acc, isObj := existing.(metav1.Object)
+	if !isObj {
+		return nil, errors.New(errNotObject)
+	}
+
+	owned := &fieldpath.Set{}
+
+	for _, e := range acc.GetManagedFields() {
+		if e.Manager == fieldOwnerAPISimpleRefResolver && e.Operation == metav1.ManagedFieldsOperationApply && e.Subresource == "" && e.FieldsV1 != nil {
+			if err := owned.FromJSON(e.FieldsV1.GetRawReader()); err != nil {
+				return nil, errors.Wrap(err, errParseManagedFields)
+			}
+
+			break
+		}
+	}
+
+	tvOld, err := tc.ObjectToTyped(existing, typed.AllowDuplicates)
+	if err != nil {
+		return nil, errors.Wrap(err, errObjectToTyped)
+	}
+
+	tvNew, err := tc.ObjectToTyped(resolved, typed.AllowDuplicates)
+	if err != nil {
+		return nil, errors.Wrap(err, errResolvedToTyped)
+	}
+
+	c, err := tvOld.Compare(tvNew)
+	if err != nil {
+		return nil, errors.Wrap(err, errCompareTyped)
+	}
+
+	// Owned leaves that resolution removed must be left out: ExtractItems
+	// would emit their missing parents as null, and the resolver would then
+	// own those parents. Leaving them out lets server-side apply drop them.
+	// The key leaves of map list items that lost a field are left out too, so
+	// an item whose only owned field was removed is released;
+	// WithAppendKeyFields adds the keys back for items that still have an
+	// extracted field. Items that lost nothing keep their keys, so an item the
+	// resolver owns only through its keys is kept.
+	//
+	// Fields resolution removed that the resolver doesn't own (e.g. written by
+	// an Update) are left in place. The merge diff set them to null, which an
+	// API server rejects for a non-nullable field.
+	leaves := owned.Leaves()
+	fields := withoutReleasedKeys(leaves.RecursiveDifference(c.Removed), leaves.Intersection(c.Removed)).Union(c.Added).Union(c.Modified)
+
+	// An empty extraction is nil: apply only apiVersion and kind, which
+	// releases every field the resolver owned.
+	doc := map[string]any{}
+
+	if u := tvNew.ExtractItems(fields.Leaves(), typed.WithAppendKeyFields()).AsValue().Unstructured(); u != nil {
+		m, ok := u.(map[string]any)
+		if !ok {
+			return nil, errors.New(errApplyNotObject)
+		}
+
+		doc = m
+	}
+
+	doc["apiVersion"] = gvk.GroupVersion().String()
+	doc["kind"] = gvk.Kind
+
+	out, err := json.Marshal(doc)
+
+	return out, errors.Wrap(err, errMarshalApply)
+}
+
+// withoutReleasedKeys returns s without the key field leaves of the map list
+// items that contain a path in removed.
+func withoutReleasedKeys(s, removed *fieldpath.Set) *fieldpath.Set {
+	items := &fieldpath.Set{}
+
+	removed.Iterate(func(p fieldpath.Path) {
+		for i, pe := range p {
+			if pe.Key != nil {
+				items.Insert(append(fieldpath.Path(nil), p[:i+1]...))
+			}
+		}
+	})
+
+	out := &fieldpath.Set{}
+
+	s.Iterate(func(p fieldpath.Path) {
+		if n := len(p); n >= 2 && p[n-1].FieldName != nil && p[n-2].Key != nil && items.Has(p[:n-1]) {
+			for _, k := range *p[n-2].Key {
+				if k.Name == *p[n-1].FieldName {
+					return
+				}
+			}
+		}
+
+		out.Insert(append(fieldpath.Path(nil), p...))
+	})
+
+	return out
 }
 
 // A RetryingCriticalAnnotationUpdater is a CriticalAnnotationUpdater that
