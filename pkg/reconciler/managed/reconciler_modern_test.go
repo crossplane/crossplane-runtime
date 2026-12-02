@@ -3410,10 +3410,13 @@ func TestModernReconcilerWritesStatus(t *testing.T) {
 
 	type args struct {
 		// cancel ends the reconcile context while the external client is
-		// observing, like an external client that overruns the deadline.
+		// observing, like a controller that shuts down.
 		cancel bool
-		obs    ExternalObservation
-		err    error
+		// overrun makes the external client observe past the reconcile
+		// deadline.
+		overrun bool
+		obs     ExternalObservation
+		err     error
 	}
 
 	type want struct {
@@ -3443,10 +3446,15 @@ func TestModernReconcilerWritesStatus(t *testing.T) {
 			args:   args{cancel: true, err: errBoom},
 			want:   want{mg: withCondition(xpv2.ReconcileError(errors.Wrap(errBoom, errReconcileObserve)))},
 		},
-		"ContextEndedAfterSuccessfulObserve": {
+		"DeadlineExceededAfterSuccessfulObserve": {
 			reason: "An external client that overran the reconcile deadline should be reported even if the reconcile would otherwise succeed.",
+			args:   args{overrun: true, obs: ExternalObservation{ResourceExists: true, ResourceUpToDate: true}},
+			want:   want{mg: withCondition(xpv2.ReconcileError(errors.Wrap(context.DeadlineExceeded, errReconcileDeadline)))},
+		},
+		"ContextCanceledAfterSuccessfulObserve": {
+			reason: "A canceled reconcile context should not be reported as a deadline overrun.",
 			args:   args{cancel: true, obs: ExternalObservation{ResourceExists: true, ResourceUpToDate: true}},
-			want:   want{mg: withCondition(xpv2.ReconcileError(errors.Wrap(context.Canceled, errReconcileDeadline)))},
+			want:   want{mg: withCondition(xpv2.ReconcileSuccess())},
 		},
 	}
 
@@ -3454,6 +3462,13 @@ func TestModernReconcilerWritesStatus(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
+
+			if tc.args.overrun {
+				var cancelDeadline context.CancelFunc
+
+				ctx, cancelDeadline = context.WithTimeout(ctx, 10*time.Millisecond)
+				defer cancelDeadline()
+			}
 
 			var got resource.Managed
 
@@ -3479,9 +3494,13 @@ func TestModernReconcilerWritesStatus(t *testing.T) {
 				WithReferenceResolver(ReferenceResolverFn(func(_ context.Context, _ resource.Managed) error { return nil })),
 				WithExternalConnector(ExternalConnectorFn(func(_ context.Context, _ resource.Managed) (ExternalClient, error) {
 					return &ExternalClientFns{
-						ObserveFn: func(_ context.Context, _ resource.Managed) (ExternalObservation, error) {
+						ObserveFn: func(ctx context.Context, _ resource.Managed) (ExternalObservation, error) {
 							if tc.args.cancel {
 								cancel()
+							}
+
+							if tc.args.overrun {
+								<-ctx.Done()
 							}
 
 							return tc.args.obs, tc.args.err

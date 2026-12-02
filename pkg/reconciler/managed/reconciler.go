@@ -1090,15 +1090,20 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		// own, so the user can see what happened instead of a resource with no
 		// conditions. The overrun is a provider bug, so we surface it rather
 		// than let the fresh context hide it behind a successful reconcile.
+		// A canceled context, e.g. when the controller shuts down, is not an
+		// overrun, so it is not reported as one.
 		statusCtx := ctx
 		if err := ctx.Err(); err != nil {
-			deadlineErr := errors.Wrap(err, errReconcileDeadline)
 			log.Debug("Reconcile context ended before the status update", "error", err)
-			record.Event(managed, event.Warning(reasonReconcileDeadline, deadlineErr))
 
-			// Keep a more specific error condition if one was already set.
-			if managed.GetCondition(xpv2.TypeSynced).Reason != xpv2.ReasonReconcileError {
-				status.MarkConditions(xpv2.ReconcileError(deadlineErr))
+			if errors.Is(err, context.DeadlineExceeded) {
+				deadlineErr := errors.Wrap(err, errReconcileDeadline)
+				record.Event(managed, event.Warning(reasonReconcileDeadline, deadlineErr))
+
+				// Keep a more specific error condition if one was already set.
+				if managed.GetCondition(xpv2.TypeSynced).Reason != xpv2.ReasonReconcileError {
+					status.MarkConditions(xpv2.ReconcileError(deadlineErr))
+				}
 			}
 
 			var cancelStatus context.CancelFunc
