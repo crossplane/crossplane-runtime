@@ -367,11 +367,11 @@ func typedApply(tc managedfields.TypeConverter, gvk schema.GroupVersionKind, exi
 		return nil, errors.New(errNotObject)
 	}
 
-	owned := &fieldpath.Set{}
+	ownedFields := &fieldpath.Set{}
 
 	for _, e := range acc.GetManagedFields() {
 		if e.Manager == fieldOwnerAPISimpleRefResolver && e.Operation == metav1.ManagedFieldsOperationApply && e.Subresource == "" && e.FieldsV1 != nil {
-			if err := owned.FromJSON(e.FieldsV1.GetRawReader()); err != nil {
+			if err := ownedFields.FromJSON(e.FieldsV1.GetRawReader()); err != nil {
 				return nil, errors.Wrap(err, errParseManagedFields)
 			}
 
@@ -394,20 +394,26 @@ func typedApply(tc managedfields.TypeConverter, gvk schema.GroupVersionKind, exi
 		return nil, errors.Wrap(err, errCompareTyped)
 	}
 
-	// Owned leaves that resolution removed must be left out: ExtractItems
-	// would emit their missing parents as null, and the resolver would then
-	// own those parents. Leaving them out lets server-side apply drop them.
-	// The key leaves of map list items that lost a field are left out too, so
-	// an item whose only owned field was removed is released;
-	// WithAppendKeyFields adds the keys back for items that still have an
-	// extracted field. Items that lost nothing keep their keys, so an item the
-	// resolver owns only through its keys is kept.
-	//
-	// Fields resolution removed that the resolver doesn't own (e.g. written by
-	// an Update) are left in place. The merge diff set them to null, which an
-	// API server rejects for a non-nullable field.
-	leaves := owned.Leaves()
-	fields := withoutReleasedKeys(leaves.RecursiveDifference(c.Removed), leaves.Intersection(c.Removed)).Union(c.Added).Union(c.Modified)
+	// The apply document is the owned fields resolution kept, plus the fields
+	// it added or changed. Fields it removed that the resolver doesn't own
+	// (e.g. written by an Update) are left in place: the merge diff set them
+	// to null, which an API server rejects for a non-nullable field.
+	owned := ownedFields.Leaves()
+
+	// Owned fields resolution removed. Leaving them out lets server-side
+	// apply release them. Extracting them would emit their missing parents
+	// as null, and the resolver would then own those parents.
+	released := owned.Intersection(c.Removed)
+	kept := owned.RecursiveDifference(c.Removed)
+
+	// A map list item that lost an owned field also loses its key fields, so
+	// the item is released once nothing else of it is owned.
+	// WithAppendKeyFields adds the keys back for items that still have a field
+	// in the document. Items that lost nothing keep their keys, so an item the
+	// resolver owns only through its keys stays owned.
+	kept = withoutKeyFields(kept, itemsContaining(released))
+
+	fields := kept.Union(c.Added).Union(c.Modified)
 
 	// An empty extraction is nil: apply only apiVersion and kind, which
 	// releases every field the resolver owned.
@@ -430,12 +436,12 @@ func typedApply(tc managedfields.TypeConverter, gvk schema.GroupVersionKind, exi
 	return out, errors.Wrap(err, errMarshalApply)
 }
 
-// withoutReleasedKeys returns s without the key field leaves of the map list
-// items that contain a path in removed.
-func withoutReleasedKeys(s, removed *fieldpath.Set) *fieldpath.Set {
+// itemsContaining returns the map list items, as paths ending in a key
+// element, that contain a path in s.
+func itemsContaining(s *fieldpath.Set) *fieldpath.Set {
 	items := &fieldpath.Set{}
 
-	removed.Iterate(func(p fieldpath.Path) {
+	s.Iterate(func(p fieldpath.Path) {
 		for i, pe := range p {
 			if pe.Key != nil {
 				items.Insert(append(fieldpath.Path(nil), p[:i+1]...))
@@ -443,21 +449,38 @@ func withoutReleasedKeys(s, removed *fieldpath.Set) *fieldpath.Set {
 		}
 	})
 
+	return items
+}
+
+// withoutKeyFields returns s without the key fields of the supplied map list
+// items.
+func withoutKeyFields(s, items *fieldpath.Set) *fieldpath.Set {
 	out := &fieldpath.Set{}
 
 	s.Iterate(func(p fieldpath.Path) {
-		if n := len(p); n >= 2 && p[n-1].FieldName != nil && p[n-2].Key != nil && items.Has(p[:n-1]) {
-			for _, k := range *p[n-2].Key {
-				if k.Name == *p[n-1].FieldName {
-					return
-				}
-			}
+		if !isKeyField(p, items) {
+			out.Insert(append(fieldpath.Path(nil), p...))
 		}
-
-		out.Insert(append(fieldpath.Path(nil), p...))
 	})
 
 	return out
+}
+
+// isKeyField reports whether p is a key field of one of the supplied map list
+// items, e.g. .vpcConfig[index="0"].index.
+func isKeyField(p fieldpath.Path, items *fieldpath.Set) bool {
+	n := len(p)
+	if n < 2 || p[n-1].FieldName == nil || p[n-2].Key == nil || !items.Has(p[:n-1]) {
+		return false
+	}
+
+	for _, k := range *p[n-2].Key {
+		if k.Name == *p[n-1].FieldName {
+			return true
+		}
+	}
+
+	return false
 }
 
 // A RetryingCriticalAnnotationUpdater is a CriticalAnnotationUpdater that
