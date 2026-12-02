@@ -59,6 +59,7 @@ const (
 
 // Error strings.
 const (
+	errNewDiscoveryClient              = "cannot create a discovery client"
 	errFmtManagementPolicyNonDefault   = "`spec.managementPolicies` is set to a non-default value but the feature is not enabled: %s"
 	errFmtManagementPolicyNotSupported = "`spec.managementPolicies` is set to a value(%s) which is not supported. Check docs for supported policies"
 
@@ -626,21 +627,36 @@ type mrManaged struct {
 	resource.ProviderConfigUsageCleaner
 }
 
+// defaultMRManaged returns the default managed resource dependencies. It leaves
+// the ReferenceResolver nil; NewReconciler sets the default one after applying
+// options, so it can use the reconciler's logger.
 func defaultMRManaged(m manager.Manager, mg resource.Managed) mrManaged {
-	var ro []APISimpleReferenceResolverOption
-	if p := typeConverterProviderFor(m); p != nil {
-		ro = append(ro, WithTypeConverterProvider(p))
-	}
-
 	return mrManaged{
 		CriticalAnnotationUpdater:  NewRetryingCriticalAnnotationUpdater(m.GetClient()),
 		Finalizer:                  resource.NewAPIFinalizer(m.GetClient(), FinalizerName),
 		Initializer:                NewNameAsExternalName(m.GetClient()),
-		ReferenceResolver:          NewAPISimpleReferenceResolver(m.GetClient(), ro...),
 		ConnectionPublisher:        NewAPISecretPublisher(m.GetClient(), m.GetScheme()),
 		LocalConnectionPublisher:   NewAPILocalSecretPublisher(m.GetClient(), m.GetScheme()),
 		ProviderConfigUsageCleaner: defaultProviderConfigUsageCleaner(m, mg),
 	}
+}
+
+// defaultReferenceResolver returns an APISimpleReferenceResolver that logs to
+// the supplied logger and, if the manager's config allows, uses the manager's
+// shared type converter provider.
+func defaultReferenceResolver(m manager.Manager, l logging.Logger) *APISimpleReferenceResolver {
+	ro := []APISimpleReferenceResolverOption{WithResolverLogger(l)}
+
+	p, err := typeConverterProviderFor(m)
+	if err != nil {
+		l.Info("Cannot build a discovery client; reference resolution will apply only the fields that changed", "error", err)
+	}
+
+	if p != nil {
+		ro = append(ro, WithTypeConverterProvider(p))
+	}
+
+	return NewAPISimpleReferenceResolver(m.GetClient(), ro...)
 }
 
 // typeConverterProviders holds one OpenAPITypeConverterProvider per manager
@@ -648,27 +664,27 @@ func defaultMRManaged(m manager.Manager, mg resource.Managed) mrManaged {
 var typeConverterProviders sync.Map //nolint:gochecknoglobals // A process-wide cache, keyed by *rest.Config.
 
 // typeConverterProviderFor returns the type converter provider shared by the
-// reconcilers of the supplied manager, or nil if the manager has no config or
-// no discovery client can be built. The resolver then applies only the fields
-// that changed, as before.
-func typeConverterProviderFor(m manager.Manager) TypeConverterProvider {
+// reconcilers of the supplied manager. It returns nil if the manager has no
+// config, and an error if no discovery client can be built. Without a provider
+// the resolver applies only the fields that changed, as before.
+func typeConverterProviderFor(m manager.Manager) (TypeConverterProvider, error) {
 	cfg := m.GetConfig()
 	if cfg == nil {
-		return nil
+		return nil, nil
 	}
 
 	if p, ok := typeConverterProviders.Load(cfg); ok {
-		return p.(*OpenAPITypeConverterProvider) //nolint:forcetypeassert // Only this function stores values.
+		return p.(*OpenAPITypeConverterProvider), nil //nolint:forcetypeassert // Only this function stores values.
 	}
 
 	dc, err := discovery.NewDiscoveryClientForConfig(cfg)
 	if err != nil {
-		return nil
+		return nil, errors.Wrap(err, errNewDiscoveryClient)
 	}
 
 	p, _ := typeConverterProviders.LoadOrStore(cfg, NewOpenAPITypeConverterProvider(dc.OpenAPIV3()))
 
-	return p.(*OpenAPITypeConverterProvider) //nolint:forcetypeassert // Only this function stores values.
+	return p.(*OpenAPITypeConverterProvider), nil //nolint:forcetypeassert // Only this function stores values.
 }
 
 // defaultProviderConfigUsageCleaner returns the cleaner that protects and
@@ -1025,6 +1041,10 @@ func NewReconciler(m manager.Manager, of resource.ManagedKind, o ...ReconcilerOp
 
 	for _, ro := range o {
 		ro(r)
+	}
+
+	if r.managed.ReferenceResolver == nil {
+		r.managed.ReferenceResolver = defaultReferenceResolver(m, r.log)
 	}
 
 	return r

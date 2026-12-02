@@ -658,12 +658,12 @@ func TestRetryingCriticalAnnotationUpdater(t *testing.T) {
 // or err.
 type staticTypeConverterProvider struct{ err error }
 
-func (s staticTypeConverterProvider) TypeConverterFor(ctx context.Context, gv schema.GroupVersion) (managedfields.TypeConverter, error) {
+func (s staticTypeConverterProvider) TypeConverterFor(ctx context.Context, gvk schema.GroupVersionKind) (managedfields.TypeConverter, error) {
 	if s.err != nil {
 		return nil, s.err
 	}
 
-	return NewOpenAPITypeConverterProvider(fakeOpenAPI(testOpenAPISpec, nil)).TypeConverterFor(ctx, gv)
+	return NewOpenAPITypeConverterProvider(fakeOpenAPI(testOpenAPISpec, nil)).TypeConverterFor(ctx, gvk)
 }
 
 // unstructuredReferencer is an unstructured managed resource that resolves
@@ -716,20 +716,24 @@ func setField(v any, path ...string) func(u *unstructured.Unstructured) {
 func TestResolveReferencesOwnedFields(t *testing.T) {
 	errBoom := errors.New("boom")
 
+	type want struct {
+		apply string
+		err   error
+	}
+
 	cases := map[string]struct {
 		reason   string
 		provider TypeConverterProvider
 		existing *unstructured.Unstructured
 		resolve  func(u *unstructured.Unstructured)
-		want     string
-		wantErr  bool
+		want     want
 	}{
 		"PreviouslyResolvedRefKept": {
 			reason:   "A reference resolved on an earlier reconcile should stay in the apply document (#694).",
 			provider: staticTypeConverterProvider{},
 			existing: thing(`{"aId":"a"}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`),
 			resolve:  setField("b", "spec", "forProvider", "bId"),
-			want:     `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"aId":"a","bId":"b"}}}`,
+			want:     want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"aId":"a","bId":"b"}}}`},
 		},
 		"MapListOnlyOwnedSubfields": {
 			reason:   "Only the owned sub-field and key of a map list item should be applied, not fields owned by others (#975).",
@@ -737,7 +741,7 @@ func TestResolveReferencesOwnedFields(t *testing.T) {
 			existing: thing(`{"vpcConfig":[{"index":"0","subnetIds":["s1"],"endpointPublicAccess":true}]}`,
 				`{"f:spec":{"f:forProvider":{"f:vpcConfig":{"k:{\"index\":\"0\"}":{".":{},"f:index":{},"f:subnetIds":{".":{},"v:\"s1\"":{}}}}}}}`),
 			resolve: setField("b", "spec", "forProvider", "bId"),
-			want:    `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"bId":"b","vpcConfig":[{"index":"0","subnetIds":["s1"]}]}}}`,
+			want:    want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"bId":"b","vpcConfig":[{"index":"0","subnetIds":["s1"]}]}}}`},
 		},
 		"MapListResolvedInsideItem": {
 			reason:   "A reference resolved inside a map list item should not apply sibling fields owned by others (#975).",
@@ -748,55 +752,55 @@ func TestResolveReferencesOwnedFields(t *testing.T) {
 				l[0].(map[string]any)["subnetIds"] = []any{"s1"}
 				setField(l, "spec", "forProvider", "vpcConfig")(u)
 			},
-			want: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"aId":"a","vpcConfig":[{"index":"0","subnetIds":["s1"]}]}}}`,
+			want: want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"aId":"a","vpcConfig":[{"index":"0","subnetIds":["s1"]}]}}}`},
 		},
 		"AtomicListWhole": {
 			reason:   "An owned atomic list should be applied whole.",
 			provider: staticTypeConverterProvider{},
 			existing: thing(`{"tags":["x","y"]}`, `{"f:spec":{"f:forProvider":{"f:tags":{}}}}`),
 			resolve:  setField("b", "spec", "forProvider", "bId"),
-			want:     `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"bId":"b","tags":["x","y"]}}}`,
+			want:     want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"bId":"b","tags":["x","y"]}}}`},
 		},
 		"ProviderErrorRetries": {
 			reason:   "If the schema cannot be fetched, resolution should return an error so the reconcile retries.",
 			provider: staticTypeConverterProvider{err: errBoom},
 			existing: thing(`{"aId":"a"}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`),
 			resolve:  setField("b", "spec", "forProvider", "bId"),
-			wantErr:  true,
+			want:     want{err: errors.Wrap(errBoom, errGetSchema)},
 		},
 		"NoOpenAPIPathRetries": {
 			reason:   "If the GroupVersion has no OpenAPI path yet, e.g. a just-installed CRD, resolution should return an error so the reconcile retries.",
 			provider: NewOpenAPITypeConverterProvider(openapitest.NewFakeClient()),
 			existing: thing(`{"aId":"a"}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`),
 			resolve:  setField("b", "spec", "forProvider", "bId"),
-			wantErr:  true,
+			want:     want{err: errors.Wrap(errors.Errorf(errFmtNoOpenAPIPath, testGV.String()), errGetSchema)},
 		},
 		"ConversionErrorDiffOnly": {
 			reason:   "If the object does not match its schema, only the diff should be applied.",
 			provider: staticTypeConverterProvider{},
 			existing: thing(`{"aId":1}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`),
 			resolve:  setField("b", "spec", "forProvider", "bId"),
-			want:     `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"bId":"b"}}}`,
+			want:     want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"bId":"b"}}}`},
 		},
 		"NoProviderDiffOnly": {
 			reason:   "Without a provider only the diff should be applied, as before.",
 			existing: thing(`{"aId":"a"}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`),
 			resolve:  setField("b", "spec", "forProvider", "bId"),
-			want:     `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"bId":"b"}}}`,
+			want:     want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"bId":"b"}}}`},
 		},
 		"NoManagedFieldsEntryChangedOnly": {
 			reason:   "If the resolver owns no fields yet, only the fields resolution changed should be applied.",
 			provider: staticTypeConverterProvider{},
 			existing: thing(`{"aId":"a"}`, ""),
 			resolve:  setField("b", "spec", "forProvider", "bId"),
-			want:     `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"bId":"b"}}}`,
+			want:     want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"bId":"b"}}}`},
 		},
 		"ChangedOwnedValueWins": {
 			reason:   "A new value for a previously owned field should be applied.",
 			provider: staticTypeConverterProvider{},
 			existing: thing(`{"aId":"a","bId":"b"}`, `{"f:spec":{"f:forProvider":{"f:aId":{},"f:bId":{}}}}`),
 			resolve:  setField("a2", "spec", "forProvider", "aId"),
-			want:     `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"aId":"a2","bId":"b"}}}`,
+			want:     want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"aId":"a2","bId":"b"}}}`},
 		},
 	}
 
@@ -818,11 +822,11 @@ func TestResolveReferencesOwnedFields(t *testing.T) {
 			mg := &unstructuredReferencer{Unstructured: tc.existing, resolve: tc.resolve}
 
 			err := NewAPISimpleReferenceResolver(c, o...).ResolveReferences(context.Background(), mg)
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("\n%s\nResolveReferences(...): want error %t, got %v", tc.reason, tc.wantErr, err)
+			if diff := cmp.Diff(tc.want.err, err, test.EquateErrors()); diff != "" {
+				t.Errorf("\n%s\nResolveReferences(...): -want error, +got error:\n%s", tc.reason, diff)
 			}
 
-			if diff := cmp.Diff(tc.want, string(got)); diff != "" {
+			if diff := cmp.Diff(tc.want.apply, string(got)); diff != "" {
 				t.Errorf("\n%s\nResolveReferences(...): -want apply, +got apply:\n%s", tc.reason, diff)
 			}
 
@@ -996,7 +1000,7 @@ func TestResolveReferencesServerSideApply(t *testing.T) {
 
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			tconv, err := staticTypeConverterProvider{}.TypeConverterFor(context.Background(), testGV)
+			tconv, err := staticTypeConverterProvider{}.TypeConverterFor(context.Background(), gvk)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1096,31 +1100,62 @@ func (t *typedThing) ResolveReferences(_ context.Context, _ client.Reader) error
 }
 
 func TestResolveReferencesTypedEmptyGVK(t *testing.T) {
-	mg := &typedThing{}
-	mg.SetName("t")
-	mg.Spec.ForProvider.AID = "a"
-	mg.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: fieldOwnerAPISimpleRefResolver, Operation: metav1.ManagedFieldsOperationApply, FieldsType: "FieldsV1", FieldsV1: &metav1.FieldsV1{Raw: []byte(`{"f:spec":{"f:forProvider":{"f:aId":{}}}}`)}}})
+	errBoom := errors.New("boom")
 
-	var got []byte
+	type args struct {
+		gvkErr error
+	}
 
-	c := &test.MockClient{
-		MockGroupVersionKindFor: test.NewMockGroupVersionKindForFn(nil, testGV.WithKind("Thing")),
-		MockPatch: func(_ context.Context, _ client.Object, p client.Patch, _ ...client.PatchOption) error {
-			got, _ = p.Data(nil)
-			return nil
+	type want struct {
+		apply string
+		err   error
+	}
+
+	cases := map[string]struct {
+		reason string
+		args   args
+		want   want
+	}{
+		"TypedApply": {
+			reason: "A typed resource with an empty GVK should get the typed apply.",
+			want:   want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"aId":"a","bId":"b"}}}`},
+		},
+		"GVKLookupErrorDiffOnly": {
+			reason: "If the GVK of a typed resource cannot be looked up, only the diff should be applied.",
+			args:   args{gvkErr: errBoom},
+			want:   want{apply: `{"spec":{"forProvider":{"bId":"b"}}}`},
 		},
 	}
 
-	if err := NewAPISimpleReferenceResolver(c, WithTypeConverterProvider(staticTypeConverterProvider{})).ResolveReferences(context.Background(), mg); err != nil {
-		t.Fatal(err)
-	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			mg := &typedThing{}
+			mg.SetName("t")
+			mg.Spec.ForProvider.AID = "a"
+			mg.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: fieldOwnerAPISimpleRefResolver, Operation: metav1.ManagedFieldsOperationApply, FieldsType: "FieldsV1", FieldsV1: &metav1.FieldsV1{Raw: []byte(`{"f:spec":{"f:forProvider":{"f:aId":{}}}}`)}}})
 
-	want := `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"aId":"a","bId":"b"}}}`
-	if diff := cmp.Diff(want, string(got)); diff != "" {
-		t.Errorf("A typed resource with an empty GVK should get the typed apply: -want, +got:\n%s", diff)
-	}
+			var got []byte
 
-	if !mg.GroupVersionKind().Empty() {
-		t.Errorf("ResolveReferences(...): mutated the managed resource's GVK to %s", mg.GroupVersionKind())
+			c := &test.MockClient{
+				MockGroupVersionKindFor: test.NewMockGroupVersionKindForFn(tc.args.gvkErr, testGV.WithKind("Thing")),
+				MockPatch: func(_ context.Context, _ client.Object, p client.Patch, _ ...client.PatchOption) error {
+					got, _ = p.Data(nil)
+					return nil
+				},
+			}
+
+			err := NewAPISimpleReferenceResolver(c, WithTypeConverterProvider(staticTypeConverterProvider{})).ResolveReferences(context.Background(), mg)
+			if diff := cmp.Diff(tc.want.err, err, test.EquateErrors()); diff != "" {
+				t.Errorf("\n%s\nResolveReferences(...): -want error, +got error:\n%s", tc.reason, diff)
+			}
+
+			if diff := cmp.Diff(tc.want.apply, string(got)); diff != "" {
+				t.Errorf("\n%s\nResolveReferences(...): -want apply, +got apply:\n%s", tc.reason, diff)
+			}
+
+			if !mg.GroupVersionKind().Empty() {
+				t.Errorf("\n%s\nResolveReferences(...): mutated the managed resource's GVK to %s", tc.reason, mg.GroupVersionKind())
+			}
+		})
 	}
 }

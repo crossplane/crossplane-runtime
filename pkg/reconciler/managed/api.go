@@ -58,7 +58,7 @@ const (
 	errUpdateManagedStatus       = "cannot update managed resource status"
 	errResolveReferences         = "cannot resolve references"
 	errUpdateCriticalAnnotations = "cannot update critical annotations"
-	errTypeConverter             = "cannot get the type converter"
+	errGetSchema                 = "cannot get the OpenAPI schema of the managed resource needed to resolve references; this is expected briefly after its CRD is installed and will be retried"
 	errObjectToTyped             = "cannot convert the existing object to a typed value"
 	errResolvedToTyped           = "cannot convert the resolved object to a typed value"
 	errGetGVK                    = "cannot get the GroupVersionKind of the managed resource"
@@ -217,9 +217,10 @@ type APISimpleReferenceResolver struct {
 }
 
 // A TypeConverterProvider returns the structured-merge-diff type converter for
-// the supplied GroupVersion.
+// the supplied GroupVersionKind. It returns an error if it has no schema for
+// the kind.
 type TypeConverterProvider interface {
-	TypeConverterFor(ctx context.Context, gv schema.GroupVersion) (managedfields.TypeConverter, error)
+	TypeConverterFor(ctx context.Context, gvk schema.GroupVersionKind) (managedfields.TypeConverter, error)
 }
 
 // An APISimpleReferenceResolverOption configures an
@@ -341,9 +342,9 @@ func (a *APISimpleReferenceResolver) withOwnedFields(ctx context.Context, existi
 		}
 	}
 
-	tc, err := a.types.TypeConverterFor(ctx, gvk.GroupVersion())
+	tc, err := a.types.TypeConverterFor(ctx, gvk)
 	if err != nil {
-		return nil, errors.Wrap(err, errTypeConverter)
+		return nil, errors.Wrap(err, errGetSchema)
 	}
 
 	existing = existing.DeepCopyObject()
