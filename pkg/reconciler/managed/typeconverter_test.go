@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-logr/logr"
 	"github.com/google/go-cmp/cmp"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -411,6 +412,18 @@ func TestSharedTypeConverterProvider(t *testing.T) {
 
 		if r := defaultReferenceResolver(m, logging.NewNopLogger(), false); r.types != nil {
 			t.Errorf("defaultReferenceResolver(...): want no provider unless schema-aware, got %#v", r)
+		}
+	})
+
+	t.Run("FirstLoggerWins", func(t *testing.T) {
+		m := &fake.Manager{Client: &test.MockClient{}, Scheme: runtime.NewScheme(), Config: &rest.Config{Host: "https://example.org"}}
+		first, second := logging.NewLogrLogger(logr.Discard().WithName("first")), logging.NewNopLogger()
+
+		r := defaultReferenceResolver(m, first, true)
+		defaultReferenceResolver(m, second, true)
+
+		if p, ok := r.types.(*OpenAPITypeConverterProvider); !ok || p.log != first {
+			t.Errorf("defaultReferenceResolver(...): want the shared provider to log to the first reconciler's logger, got %#v", r.types)
 		}
 	})
 

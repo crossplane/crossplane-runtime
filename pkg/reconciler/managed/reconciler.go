@@ -653,7 +653,7 @@ func defaultReferenceResolver(m manager.Manager, l logging.Logger, schemaAware b
 	ro := []APISimpleReferenceResolverOption{WithResolverLogger(l)}
 
 	if schemaAware {
-		p, err := SharedTypeConverterProvider(m)
+		p, err := SharedTypeConverterProvider(m, WithSchemaLogger(l))
 		if err != nil {
 			l.Info("Cannot use schema-aware reference resolution; reference resolution will apply only the fields that changed", "error", err)
 		} else {
@@ -672,7 +672,10 @@ var typeConverterProviders sync.Map //nolint:gochecknoglobals // A process-wide 
 // by everything that uses the supplied manager's REST config, for example to
 // pass to WithTypeConverterProvider. It returns an error if the manager has no
 // config or no discovery client can be built from it.
-func SharedTypeConverterProvider(m manager.Manager) (TypeConverterProvider, error) {
+//
+// The supplied options apply only when the provider is first created, so the
+// first caller for a config wins, e.g. the first reconciler's logger.
+func SharedTypeConverterProvider(m manager.Manager, o ...OpenAPITypeConverterProviderOption) (TypeConverterProvider, error) {
 	cfg := m.GetConfig()
 	if cfg == nil {
 		return nil, errors.New(errNoRESTConfig)
@@ -687,7 +690,7 @@ func SharedTypeConverterProvider(m manager.Manager) (TypeConverterProvider, erro
 		return nil, errors.Wrap(err, errNewDiscoveryClient)
 	}
 
-	p, _ := typeConverterProviders.LoadOrStore(cfg, NewOpenAPITypeConverterProvider(dc.OpenAPIV3()))
+	p, _ := typeConverterProviders.LoadOrStore(cfg, NewOpenAPITypeConverterProvider(dc.OpenAPIV3(), o...))
 
 	return p.(*OpenAPITypeConverterProvider), nil //nolint:forcetypeassert // Only this function stores values.
 }
