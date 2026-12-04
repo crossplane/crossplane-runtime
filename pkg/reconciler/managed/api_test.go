@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+	"time"
 
 	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
@@ -34,6 +35,7 @@ import (
 	"k8s.io/client-go/openapi/openapitest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
+	"sigs.k8s.io/structured-merge-diff/v6/typed"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/errors"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
@@ -705,6 +707,42 @@ func thing(forProvider string, ownedFieldsV1 string) *unstructured.Unstructured 
 	return u
 }
 
+// with returns u after applying fns to it.
+func with(u *unstructured.Unstructured, fns ...func(u *unstructured.Unstructured)) *unstructured.Unstructured {
+	for _, fn := range fns {
+		fn(u)
+	}
+
+	return u
+}
+
+// objectToTypedErr returns the error converting u with testOpenAPISpec.
+func objectToTypedErr(u *unstructured.Unstructured) error {
+	tc, err := staticTypeConverterProvider{}.TypeConverterFor(context.Background(), testGVK)
+	if err != nil {
+		panic(err)
+	}
+
+	_, err = tc.ObjectToTyped(u, typed.AllowDuplicates)
+
+	return err
+}
+
+// changedSchemaProvider returns a provider that has cached testOpenAPISpec,
+// while the API server now serves testOpenAPISpecWithCID.
+func changedSchemaProvider() *OpenAPITypeConverterProvider {
+	c := fakeOpenAPI(testOpenAPISpec, nil)
+	p := NewOpenAPITypeConverterProvider(c, WithSchemaTTL(time.Hour))
+
+	if _, err := p.TypeConverterFor(context.Background(), testGVK); err != nil {
+		panic(err)
+	}
+
+	c.serve(testGVPath, testOpenAPISpecWithCID, "2", nil)
+
+	return p
+}
+
 func setField(v any, path ...string) func(u *unstructured.Unstructured) {
 	return func(u *unstructured.Unstructured) {
 		if err := unstructured.SetNestedField(u.Object, v, path...); err != nil {
@@ -721,9 +759,13 @@ func TestResolveReferencesOwnedFields(t *testing.T) {
 		err   error
 	}
 
+	errConflict := kerrors.NewConflict(schema.GroupResource{Group: "example.org", Resource: "things"}, "t", errBoom)
+
 	cases := map[string]struct {
 		reason   string
 		provider TypeConverterProvider
+		reader   client.Reader
+		patchErr error
 		existing *unstructured.Unstructured
 		resolve  func(u *unstructured.Unstructured)
 		want     want
@@ -736,7 +778,7 @@ func TestResolveReferencesOwnedFields(t *testing.T) {
 			want:     want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"aId":"a","bId":"b"}}}`},
 		},
 		"MapListOnlyOwnedSubfields": {
-			reason:   "Only the owned sub-field and key of a map list item should be applied, not fields owned by others (#975).",
+			reason:   "Only the owned sub-field and key of a map list item should be applied, not fields owned by others (crossplane-contrib/provider-upjet-aws#975).",
 			provider: staticTypeConverterProvider{},
 			existing: thing(`{"vpcConfig":[{"index":"0","subnetIds":["s1"],"endpointPublicAccess":true}]}`,
 				`{"f:spec":{"f:forProvider":{"f:vpcConfig":{"k:{\"index\":\"0\"}":{".":{},"f:index":{},"f:subnetIds":{".":{},"v:\"s1\"":{}}}}}}}`),
@@ -744,7 +786,7 @@ func TestResolveReferencesOwnedFields(t *testing.T) {
 			want:    want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"bId":"b","vpcConfig":[{"index":"0","subnetIds":["s1"]}]}}}`},
 		},
 		"MapListResolvedInsideItem": {
-			reason:   "A reference resolved inside a map list item should not apply sibling fields owned by others (#975).",
+			reason:   "A reference resolved inside a map list item should not apply sibling fields owned by others (crossplane-contrib/provider-upjet-aws#975).",
 			provider: staticTypeConverterProvider{},
 			existing: thing(`{"aId":"a","vpcConfig":[{"index":"0","endpointPublicAccess":true}]}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`),
 			resolve: func(u *unstructured.Unstructured) {
@@ -775,12 +817,94 @@ func TestResolveReferencesOwnedFields(t *testing.T) {
 			resolve:  setField("b", "spec", "forProvider", "bId"),
 			want:     want{err: errors.Wrap(errors.Errorf(errFmtNoOpenAPIPath, testGV.String()), errGetSchema)},
 		},
-		"ConversionErrorDiffOnly": {
-			reason:   "If the object does not match its schema, only the diff should be applied.",
+		"ConversionErrorErrors": {
+			reason:   "If the object does not match its schema, resolution should return an error rather than apply only the diff.",
 			provider: staticTypeConverterProvider{},
-			existing: thing(`{"aId":1}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`),
+			existing: thing(`{"aId":"a","cId":"c"}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`),
 			resolve:  setField("b", "spec", "forProvider", "bId"),
-			want:     want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"bId":"b"}}}`},
+			want:     want{err: errors.Wrap(objectToTypedErr(thing(`{"aId":"a","cId":"c"}`, "")), errObjectToTyped)},
+		},
+		"ConversionErrorRefreshesSchema": {
+			reason:   "If the object does not match its cached schema, e.g. because its CRD gained a field, the schema should be refreshed and the apply built from the new one.",
+			provider: changedSchemaProvider(),
+			existing: thing(`{"aId":"a","cId":"c"}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`),
+			resolve:  setField("b", "spec", "forProvider", "bId"),
+			want:     want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"aId":"a","bId":"b"}}}`},
+		},
+		"InitProviderRefKept": {
+			reason:   "A reference resolved under spec.initProvider on an earlier reconcile should stay in the apply document.",
+			provider: staticTypeConverterProvider{},
+			existing: with(thing(`{}`, `{"f:spec":{"f:initProvider":{"f:aId":{}}}}`), setField("a", "spec", "initProvider", "aId")),
+			resolve:  setField("b", "spec", "initProvider", "bId"),
+			want:     want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"initProvider":{"aId":"a","bId":"b"}}}`},
+		},
+		"ResourceVersionSet": {
+			reason:   "The apply document should carry the resourceVersion ownership was read at, so a stale read fails with a conflict instead of reverting another writer.",
+			provider: staticTypeConverterProvider{},
+			existing: with(thing(`{"aId":"a"}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`), func(u *unstructured.Unstructured) { u.SetResourceVersion("3") }),
+			resolve:  setField("b", "spec", "forProvider", "bId"),
+			want:     want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","metadata":{"resourceVersion":"3"},"spec":{"forProvider":{"aId":"a","bId":"b"}}}`},
+		},
+		"ConflictKept": {
+			reason:   "A conflict from the apply should stay recognisable as one, so the reconciler requeues.",
+			provider: staticTypeConverterProvider{},
+			patchErr: errConflict,
+			existing: with(thing(`{"aId":"a"}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`), func(u *unstructured.Unstructured) { u.SetResourceVersion("3") }),
+			resolve:  setField("b", "spec", "forProvider", "bId"),
+			want: want{
+				apply: `{"apiVersion":"example.org/v1","kind":"Thing","metadata":{"resourceVersion":"3"},"spec":{"forProvider":{"aId":"a","bId":"b"}}}`,
+				err:   errors.Wrap(errConflict, errPatchManaged),
+			},
+		},
+		"StrippedManagedFieldsReadsAPI": {
+			reason:   "If the cached object has no managed fields, ownership and resourceVersion should be read with the API reader, and values taken from the resolved object.",
+			provider: staticTypeConverterProvider{},
+			reader: &test.MockClient{MockGet: test.NewMockGetFn(nil, func(o client.Object) error {
+				o.SetResourceVersion("7")
+				o.SetManagedFields(thing(`{}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`).GetManagedFields())
+				return nil
+			})},
+			existing: with(thing(`{"aId":"a"}`, ""), func(u *unstructured.Unstructured) { u.SetManagedFields(nil) }),
+			resolve:  setField("b", "spec", "forProvider", "bId"),
+			want:     want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","metadata":{"resourceVersion":"7"},"spec":{"forProvider":{"aId":"a","bId":"b"}}}`},
+		},
+		"StrippedManagedFieldsReadError": {
+			reason:   "If the object can't be read with the API reader, resolution should return an error.",
+			provider: staticTypeConverterProvider{},
+			reader:   &test.MockClient{MockGet: test.NewMockGetFn(errBoom)},
+			existing: with(thing(`{"aId":"a"}`, ""), func(u *unstructured.Unstructured) { u.SetManagedFields(nil) }),
+			resolve:  setField("b", "spec", "forProvider", "bId"),
+			want:     want{err: errors.Wrap(errBoom, errGetManagedFields)},
+		},
+		"StrippedManagedFieldsNoReaderErrors": {
+			reason:   "If the object has no managed fields and there is no API reader, resolution should return an error rather than treat the resolver as owning nothing (#694).",
+			provider: staticTypeConverterProvider{},
+			existing: with(thing(`{"aId":"a"}`, ""), func(u *unstructured.Unstructured) { u.SetManagedFields(nil) }),
+			resolve:  setField("b", "spec", "forProvider", "bId"),
+			want:     want{err: errors.New(errNoManagedFields)},
+		},
+		"NoOpSkipped": {
+			reason:   "If resolution only cleared a field the resolver doesn't own, the apply would change nothing and should not be sent.",
+			provider: staticTypeConverterProvider{},
+			existing: thing(`{"aId":"a","bId":"stale"}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`),
+			resolve:  removeField("spec", "forProvider", "bId"),
+			want:     want{},
+		},
+		"SetListReorderSkipped": {
+			reason:   "If resolution only reordered a set list another manager wrote, the apply would change nothing and should not be sent.",
+			provider: staticTypeConverterProvider{},
+			existing: thing(`{"aId":"a","ids":["c1","c2"]}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`),
+			resolve:  setField([]any{"c2", "c1"}, "spec", "forProvider", "ids"),
+			want:     want{},
+		},
+		"CoOwnedReleased": {
+			reason:   "A field the resolver owns along with another manager should be released, so that manager can remove it later.",
+			provider: staticTypeConverterProvider{},
+			existing: with(thing(`{"aId":"a"}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`), func(u *unstructured.Unstructured) {
+				u.SetManagedFields(append(u.GetManagedFields(), metav1.ManagedFieldsEntry{Manager: "composition", Operation: metav1.ManagedFieldsOperationApply, FieldsType: "FieldsV1", FieldsV1: &metav1.FieldsV1{Raw: []byte(`{"f:spec":{"f:forProvider":{"f:aId":{}}}}`)}}))
+			}),
+			resolve: setField("b", "spec", "forProvider", "bId"),
+			want:    want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"bId":"b"}}}`},
 		},
 		"NoProviderDiffOnly": {
 			reason:   "Without a provider only the diff should be applied, as before.",
@@ -810,12 +934,16 @@ func TestResolveReferencesOwnedFields(t *testing.T) {
 
 			c := &test.MockClient{MockPatch: func(_ context.Context, _ client.Object, p client.Patch, _ ...client.PatchOption) error {
 				got, _ = p.Data(nil)
-				return nil
+				return tc.patchErr
 			}}
 
 			var o []APISimpleReferenceResolverOption
 			if tc.provider != nil {
 				o = append(o, WithTypeConverterProvider(tc.provider))
+			}
+
+			if tc.reader != nil {
+				o = append(o, WithAPIReader(tc.reader))
 			}
 
 			existing := tc.existing.DeepCopy()
@@ -828,6 +956,10 @@ func TestResolveReferencesOwnedFields(t *testing.T) {
 
 			if diff := cmp.Diff(tc.want.apply, string(got)); diff != "" {
 				t.Errorf("\n%s\nResolveReferences(...): -want apply, +got apply:\n%s", tc.reason, diff)
+			}
+
+			if tc.patchErr != nil && !kerrors.IsConflict(err) {
+				t.Errorf("\n%s\nResolveReferences(...): want a conflict error, got %v", tc.reason, err)
 			}
 
 			tc.resolve(existing)
@@ -843,6 +975,7 @@ func TestResolveReferencesOwnedFields(t *testing.T) {
 // applies or updates, then the resolver resolves and applies.
 type reconcileStep struct {
 	compose string // forProvider applied by "composition"; empty to skip
+	legacy  string // forProvider applied by the resolver as an older, diff-only resolver did; empty to skip
 	update  string // forProvider written with an Update by "kubectl"; empty to skip
 	resolve func(u *unstructured.Unstructured)
 }
@@ -921,7 +1054,7 @@ func TestResolveReferencesServerSideApply(t *testing.T) {
 			want: want{forProvider: `{"aId":"a","bId":"b"}`, owned: ".spec.forProvider.aId\n.spec.forProvider.bId"},
 		},
 		"OwnedFieldRemovedAlone": {
-			reason: "Clearing the resolver's only owned field should remove it without the resolver claiming its parent (M1).",
+			reason: "Clearing the resolver's only owned field should remove it without the resolver claiming its parent.",
 			steps: []reconcileStep{
 				{compose: `{}`, resolve: setField("a", "spec", "forProvider", "aId")},
 				{resolve: removeField("spec", "forProvider", "aId")},
@@ -929,7 +1062,7 @@ func TestResolveReferencesServerSideApply(t *testing.T) {
 			want: want{forProvider: `{}`, owned: ""},
 		},
 		"OwnedFieldRemovedWithOtherChange": {
-			reason: "Clearing an owned field alongside another change should remove it (M1).",
+			reason: "Clearing an owned field alongside another change should remove it.",
 			steps: []reconcileStep{
 				{compose: `{}`, resolve: steps(setField("a", "spec", "forProvider", "aId"), setField("b", "spec", "forProvider", "bId"))},
 				{resolve: steps(setField("a2", "spec", "forProvider", "aId"), removeField("spec", "forProvider", "bId"))},
@@ -937,7 +1070,7 @@ func TestResolveReferencesServerSideApply(t *testing.T) {
 			want: want{forProvider: `{"aId":"a2"}`, owned: ".spec.forProvider.aId"},
 		},
 		"NestedOwnedRemovedSiblingOther": {
-			reason: "Clearing a nested owned field whose sibling another manager owns should not claim the parent (M1).",
+			reason: "Clearing a nested owned field whose sibling another manager owns should not claim the parent.",
 			steps: []reconcileStep{
 				{compose: `{"nested":{"y":"c"}}`, resolve: steps(setField("a", "spec", "forProvider", "aId"), setField("r", "spec", "forProvider", "nested", "x"))},
 				{compose: `{"nested":{"y":"c"}}`, resolve: steps(setField("a2", "spec", "forProvider", "aId"), removeField("spec", "forProvider", "nested", "x"))},
@@ -954,7 +1087,7 @@ func TestResolveReferencesServerSideApply(t *testing.T) {
 			want: want{forProvider: `{"ids":["c1","r1","c2"]}`, owned: `.spec.forProvider.ids[="r1"]`},
 		},
 		"SetListSharedRemove": {
-			reason: "Removing from a set list shared with another manager should not claim the list (M1).",
+			reason: "Removing from a set list shared with another manager should not claim the list.",
 			steps: []reconcileStep{
 				{compose: `{"ids":["c1"]}`, resolve: setIDs([]string{"r1"}, nil)},
 				{compose: `{"ids":["c1"]}`, resolve: setIDs(nil, []string{"r1"})},
@@ -963,7 +1096,7 @@ func TestResolveReferencesServerSideApply(t *testing.T) {
 			want: want{forProvider: `{}`, owned: ""},
 		},
 		"MapItemOnlyOwnedSubfieldRemoved": {
-			reason: "Clearing the resolver's only sub-field of a map list item should release the item (M2).",
+			reason: "Clearing the resolver's only sub-field of a map list item should release the item.",
 			steps: []reconcileStep{
 				{compose: `{"vpcConfig":[{"index":"0","endpointPublicAccess":true}]}`, resolve: setSubnets([]any{"s1"})},
 				{compose: `{"vpcConfig":[{"index":"0","endpointPublicAccess":true}]}`, resolve: setSubnets(nil)},
@@ -972,7 +1105,7 @@ func TestResolveReferencesServerSideApply(t *testing.T) {
 			want: want{forProvider: `{}`, owned: ""},
 		},
 		"MapItemResolvedInside": {
-			reason: "Resolving inside a map list item should own only that sub-field (#975).",
+			reason: "Resolving inside a map list item should own only that sub-field (crossplane-contrib/provider-upjet-aws#975).",
 			steps: []reconcileStep{
 				{compose: `{"vpcConfig":[{"index":"0","endpointPublicAccess":true}]}`, resolve: setSubnets([]any{"s1"})},
 				{compose: `{"vpcConfig":[{"index":"0"}]}`, resolve: setSubnets([]any{"s1"})},
@@ -986,6 +1119,31 @@ func TestResolveReferencesServerSideApply(t *testing.T) {
 				{update: `{"aId":"stale","bId":"b"}`, resolve: steps(setField("b", "spec", "forProvider", "bId"), removeField("spec", "forProvider", "aId"))},
 			},
 			want: want{forProvider: `{"aId":"stale","bId":"b"}`, owned: ".spec.forProvider.bId"},
+		},
+		"LegacyOverClaimReleased": {
+			reason: "A field an older resolver claimed alongside the composition should be released on the next apply, so the composition can then remove it.",
+			steps: []reconcileStep{
+				{compose: `{"aId":"c"}`, legacy: `{"aId":"c","bId":"b"}`, resolve: func(*unstructured.Unstructured) {}},
+				{compose: `{"aId":"c"}`, resolve: setField("r", "spec", "forProvider", "nested", "x")},
+				{compose: `{}`, resolve: func(*unstructured.Unstructured) {}},
+			},
+			want: want{forProvider: `{"bId":"b","nested":{"x":"r"}}`, owned: ".spec.forProvider.bId\n.spec.forProvider.nested.x"},
+		},
+		"InitProviderKeepsEarlierRefs": {
+			reason: "A reference resolved under spec.initProvider should survive resolving another.",
+			steps: []reconcileStep{
+				{compose: `{}`, resolve: setField("a", "spec", "initProvider", "aId")},
+				{resolve: setField("b", "spec", "initProvider", "bId")},
+			},
+			want: want{forProvider: `{}`, owned: ".spec.initProvider.aId\n.spec.initProvider.bId"},
+		},
+		"KeyOnlyItemCoOwnedKeyReleased": {
+			reason: "A map list item the resolver owns only through a key another manager also owns should be released, and kept by that manager.",
+			steps: []reconcileStep{
+				{compose: `{"sgs":[{"id":"sg-1","name":"n"}]}`, legacy: `{"sgs":[{"id":"sg-1"}]}`, resolve: func(*unstructured.Unstructured) {}},
+				{compose: `{"sgs":[{"id":"sg-1","name":"n"}]}`, resolve: setField("b", "spec", "forProvider", "bId")},
+			},
+			want: want{forProvider: `{"bId":"b","sgs":[{"id":"sg-1","name":"n"}]}`, owned: ".spec.forProvider.bId"},
 		},
 		"KeyOnlyItemKept": {
 			reason: "A map list item the resolver owns only through its key should be kept when resolution changes something else.",
@@ -1022,6 +1180,12 @@ func TestResolveReferencesServerSideApply(t *testing.T) {
 				if s.compose != "" {
 					if err := fm.Apply(thingDoc(s.compose), "composition", true); err != nil {
 						t.Fatalf("step %d: composition apply: %v", i, err)
+					}
+				}
+
+				if s.legacy != "" {
+					if err := fm.Apply(thingDoc(s.legacy), fieldOwnerAPISimpleRefResolver, true); err != nil {
+						t.Fatalf("step %d: legacy resolver apply: %v", i, err)
 					}
 				}
 
@@ -1120,10 +1284,10 @@ func TestResolveReferencesTypedEmptyGVK(t *testing.T) {
 			reason: "A typed resource with an empty GVK should get the typed apply.",
 			want:   want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"aId":"a","bId":"b"}}}`},
 		},
-		"GVKLookupErrorDiffOnly": {
-			reason: "If the GVK of a typed resource cannot be looked up, only the diff should be applied.",
+		"GVKLookupErrorErrors": {
+			reason: "If the GVK of a typed resource cannot be looked up, resolution should return an error rather than apply only the diff.",
 			args:   args{gvkErr: errBoom},
-			want:   want{apply: `{"spec":{"forProvider":{"bId":"b"}}}`},
+			want:   want{err: errors.Wrap(errBoom, errGetGVK)},
 		},
 	}
 

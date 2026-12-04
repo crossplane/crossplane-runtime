@@ -60,6 +60,7 @@ const (
 // Error strings.
 const (
 	errNewDiscoveryClient              = "cannot create a discovery client"
+	errNoRESTConfig                    = "the manager has no REST config"
 	errFmtManagementPolicyNonDefault   = "`spec.managementPolicies` is set to a non-default value but the feature is not enabled: %s"
 	errFmtManagementPolicyNotSupported = "`spec.managementPolicies` is set to a value(%s) which is not supported. Check docs for supported policies"
 
@@ -615,6 +616,9 @@ type Reconciler struct {
 	metricRecorder            MetricRecorder
 	change                    ChangeLogger
 	deterministicExternalName bool
+
+	// schemaAwareRefs makes the default reference resolver schema-aware.
+	schemaAwareRefs bool
 }
 
 type mrManaged struct {
@@ -642,18 +646,19 @@ func defaultMRManaged(m manager.Manager, mg resource.Managed) mrManaged {
 }
 
 // defaultReferenceResolver returns an APISimpleReferenceResolver that logs to
-// the supplied logger and, if the manager's config allows, uses the manager's
-// shared type converter provider.
-func defaultReferenceResolver(m manager.Manager, l logging.Logger) *APISimpleReferenceResolver {
+// the supplied logger. If schemaAware is set it uses the manager's shared type
+// converter provider and API reader, or, if the provider can't be built, logs
+// why and applies only the fields that changed.
+func defaultReferenceResolver(m manager.Manager, l logging.Logger, schemaAware bool) *APISimpleReferenceResolver {
 	ro := []APISimpleReferenceResolverOption{WithResolverLogger(l)}
 
-	p, err := typeConverterProviderFor(m)
-	if err != nil {
-		l.Info("Cannot build a discovery client; reference resolution will apply only the fields that changed", "error", err)
-	}
-
-	if p != nil {
-		ro = append(ro, WithTypeConverterProvider(p))
+	if schemaAware {
+		p, err := SharedTypeConverterProvider(m)
+		if err != nil {
+			l.Info("Cannot use schema-aware reference resolution; reference resolution will apply only the fields that changed", "error", err)
+		} else {
+			ro = append(ro, WithTypeConverterProvider(p), WithAPIReader(m.GetAPIReader()))
+		}
 	}
 
 	return NewAPISimpleReferenceResolver(m.GetClient(), ro...)
@@ -663,14 +668,14 @@ func defaultReferenceResolver(m manager.Manager, l logging.Logger) *APISimpleRef
 // config, so all reconcilers of a manager share each GroupVersion's schema.
 var typeConverterProviders sync.Map //nolint:gochecknoglobals // A process-wide cache, keyed by *rest.Config.
 
-// typeConverterProviderFor returns the type converter provider shared by the
-// reconcilers of the supplied manager. It returns nil if the manager has no
-// config, and an error if no discovery client can be built. Without a provider
-// the resolver applies only the fields that changed, as before.
-func typeConverterProviderFor(m manager.Manager) (TypeConverterProvider, error) {
+// SharedTypeConverterProvider returns the OpenAPI type converter provider shared
+// by everything that uses the supplied manager's REST config, for example to
+// pass to WithTypeConverterProvider. It returns an error if the manager has no
+// config or no discovery client can be built from it.
+func SharedTypeConverterProvider(m manager.Manager) (TypeConverterProvider, error) {
 	cfg := m.GetConfig()
 	if cfg == nil {
-		return nil, nil
+		return nil, errors.New(errNoRESTConfig)
 	}
 
 	if p, ok := typeConverterProviders.Load(cfg); ok {
@@ -942,6 +947,22 @@ func WithReferenceResolver(rr ReferenceResolver) ReconcilerOption {
 	}
 }
 
+// WithSchemaAwareReferenceResolution makes the default reference resolver
+// schema-aware, so server-side apply keeps references resolved on earlier
+// reconciles. It uses the manager's SharedTypeConverterProvider, the
+// reconciler's logger and the manager's API reader. See
+// APISimpleReferenceResolver for what this changes. A schema-aware resolver
+// returns an error when it can't get the managed resource's OpenAPI schema,
+// which it reads from the API server's /openapi/v3 endpoint, or the resource's
+// managed fields. If the provider can't be built the default resolver applies
+// only the fields that changed, and NewReconciler logs why. It has no effect
+// with WithReferenceResolver.
+func WithSchemaAwareReferenceResolution() ReconcilerOption {
+	return func(r *Reconciler) {
+		r.schemaAwareRefs = true
+	}
+}
+
 // WithLogger specifies how the Reconciler should log messages.
 func WithLogger(l logging.Logger) ReconcilerOption {
 	return func(r *Reconciler) {
@@ -1044,7 +1065,7 @@ func NewReconciler(m manager.Manager, of resource.ManagedKind, o ...ReconcilerOp
 	}
 
 	if r.managed.ReferenceResolver == nil {
-		r.managed.ReferenceResolver = defaultReferenceResolver(m, r.log)
+		r.managed.ReferenceResolver = defaultReferenceResolver(m, r.log, r.schemaAwareRefs)
 	}
 
 	return r

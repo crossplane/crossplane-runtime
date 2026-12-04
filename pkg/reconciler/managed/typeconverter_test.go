@@ -22,12 +22,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/openapi"
-	"k8s.io/client-go/openapi/openapitest"
 	"k8s.io/client-go/rest"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 	"k8s.io/kube-openapi/pkg/spec3"
@@ -63,6 +63,7 @@ const testOpenAPISpec = `{
         "metadata": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
         "status": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
         "spec": {"type": "object", "properties": {
+          "initProvider": {"type": "object", "properties": {"aId": {"type": "string"}, "bId": {"type": "string"}}},
           "forProvider": {"type": "object", "properties": {
             "aId": {"type": "string"},
             "bId": {"type": "string"},
@@ -92,6 +93,13 @@ const testOpenAPISpec = `{
   }}
 }`
 
+// testOpenAPISpecWithCID is testOpenAPISpec with the field
+// spec.forProvider.cId, as if its CRD gained a field.
+var testOpenAPISpecWithCID = strings.Replace(testOpenAPISpec, `"bId": {"type": "string"},
+            "nested"`, `"bId": {"type": "string"},
+            "cId": {"type": "string"},
+            "nested"`, 1)
+
 // testOpenAPISpecWithOther is testOpenAPISpec plus the kind Other.
 var testOpenAPISpecWithOther = strings.Replace(testOpenAPISpec, `"components": {"schemas": {`, `"components": {"schemas": {
     "org.example.v1.Other": {
@@ -100,101 +108,170 @@ var testOpenAPISpecWithOther = strings.Replace(testOpenAPISpec, `"components": {
       "properties": {"spec": {"type": "object"}}
     },`, 1)
 
-// countingClient counts calls to Paths.
-type countingClient struct {
-	openapi.Client
-	calls int
+// fakeClient is an OpenAPI v3 client serving one schema per path, each with a
+// ServerRelativeURL that includes its hash. It counts reads of the paths and of
+// the schemas.
+type fakeClient struct {
+	mu            sync.Mutex
+	gvs           map[string]*fakeGV
+	pathsErr      error
+	paths, schema int
 }
 
-func (c *countingClient) Paths() (map[string]openapi.GroupVersion, error) {
-	c.calls++
-	return c.Client.Paths()
+// A fakeGV is one GroupVersion served by a fakeClient. If started is set, the
+// first read of its schema closes started and waits for release or for its
+// context to be done.
+type fakeGV struct {
+	c    *fakeClient
+	spec string
+	url  string
+	err  error
+
+	started, release chan struct{}
+	once             sync.Once
 }
 
-func fakeOpenAPI(spec string, err error) *openapitest.FakeClient {
-	c := openapitest.NewFakeClient()
-	c.PathsMap[testGVPath] = openapitest.FakeGroupVersion{GVSpec: []byte(spec), ForcedErr: err}
+func fakeOpenAPI(spec string, err error) *fakeClient {
+	c := &fakeClient{gvs: map[string]*fakeGV{}}
+	c.serve(testGVPath, spec, "1", err)
 
 	return c
 }
+
+// serve serves spec at path with the supplied hash.
+func (c *fakeClient) serve(path, spec, hash string, err error) *fakeGV {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	g := &fakeGV{c: c, spec: spec, url: "/openapi/v3/" + path + "?hash=" + hash, err: err}
+	c.gvs[path] = g
+
+	return g
+}
+
+func (c *fakeClient) calls() (paths, schema int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	return c.paths, c.schema
+}
+
+func (c *fakeClient) Paths() (map[string]openapi.GroupVersion, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.paths++
+	if c.pathsErr != nil {
+		return nil, c.pathsErr
+	}
+
+	out := map[string]openapi.GroupVersion{}
+	for k, g := range c.gvs {
+		out[k] = g
+	}
+
+	return out, nil
+}
+
+func (g *fakeGV) Schema(contentType string) ([]byte, error) {
+	return g.SchemaWithContext(context.Background(), contentType)
+}
+
+func (g *fakeGV) SchemaWithContext(ctx context.Context, _ string) ([]byte, error) {
+	g.c.mu.Lock()
+	g.c.schema++
+	g.c.mu.Unlock()
+
+	if g.started != nil {
+		first := false
+		g.once.Do(func() { first = true })
+
+		if first {
+			close(g.started)
+
+			select {
+			case <-g.release:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+	}
+
+	return []byte(g.spec), g.err
+}
+
+func (g *fakeGV) ServerRelativeURL() string { return g.url }
 
 func TestOpenAPITypeConverterProvider(t *testing.T) {
 	errBoom := errors.New("boom")
 	errBadJSON := json.Unmarshal([]byte("{not json"), &spec3.OpenAPI{})
 
 	type want struct {
-		calls int
-		err   error
+		paths  int
+		schema int
+		err    error
 	}
 
 	cases := map[string]struct {
 		reason string
-		client func() *openapitest.FakeClient
-		// update, if set, changes the served schema after the first get.
-		update string
+		client func() *fakeClient
 		gvk    schema.GroupVersionKind
 		gets   int
 		want   want
 	}{
 		"CacheHit": {
-			reason: "A converter should be fetched once per GroupVersion.",
-			client: func() *openapitest.FakeClient { return fakeOpenAPI(testOpenAPISpec, nil) },
+			reason: "Within the TTL the paths and a GroupVersion's schema should be read once.",
+			client: func() *fakeClient { return fakeOpenAPI(testOpenAPISpec, nil) },
 			gvk:    testGVK,
 			gets:   2,
-			want:   want{calls: 1},
+			want:   want{paths: 1, schema: 1},
 		},
-		"ErrorNotCached": {
-			reason: "A failed fetch should be retried on the next call.",
-			client: func() *openapitest.FakeClient { return fakeOpenAPI("", errBoom) },
+		"SchemaErrorNotCached": {
+			reason: "A failed schema fetch should be retried on the next call.",
+			client: func() *fakeClient { return fakeOpenAPI("", errBoom) },
 			gvk:    testGVK,
 			gets:   2,
-			want:   want{calls: 2, err: errors.Wrap(errBoom, errGetOpenAPISchema)},
+			want:   want{paths: 1, schema: 2, err: errors.Wrap(errBoom, errGetOpenAPISchema)},
+		},
+		"PathsErrorNotCached": {
+			reason: "A failed read of the paths should be retried on the next call.",
+			client: func() *fakeClient {
+				c := fakeOpenAPI(testOpenAPISpec, nil)
+				c.pathsErr = errBoom
+
+				return c
+			},
+			gvk:  testGVK,
+			gets: 2,
+			want: want{paths: 2, err: errors.Wrap(errBoom, errGetOpenAPIPaths)},
 		},
 		"UnknownGroupVersion": {
 			reason: "A GroupVersion without an OpenAPI path should be an error.",
-			client: func() *openapitest.FakeClient { return fakeOpenAPI(testOpenAPISpec, nil) },
+			client: func() *fakeClient { return fakeOpenAPI(testOpenAPISpec, nil) },
 			gvk:    schema.GroupVersionKind{Group: "other.org", Version: "v1", Kind: "Thing"},
 			gets:   1,
-			want:   want{calls: 1, err: errors.Errorf(errFmtNoOpenAPIPath, "other.org/v1")},
+			want:   want{paths: 1, err: errors.Errorf(errFmtNoOpenAPIPath, "other.org/v1")},
 		},
 		"BadSchema": {
 			reason: "An unparseable schema should be an error.",
-			client: func() *openapitest.FakeClient { return fakeOpenAPI("{not json", nil) },
+			client: func() *fakeClient { return fakeOpenAPI("{not json", nil) },
 			gvk:    testGVK,
 			gets:   1,
-			want:   want{calls: 1, err: errors.Wrap(errBadJSON, errParseOpenAPISchema)},
+			want:   want{paths: 1, schema: 1, err: errors.Wrap(errBadJSON, errParseOpenAPISchema)},
 		},
-		"KindServedLaterRefetched": {
-			reason: "A kind missing from the cached GroupVersion but present on refetch should succeed.",
-			client: func() *openapitest.FakeClient { return fakeOpenAPI(testOpenAPISpec, nil) },
-			update: testOpenAPISpecWithOther,
+		"KindMissingSameHashNotRefetched": {
+			reason: "A kind missing from a GroupVersion whose hash didn't change should be an error without fetching its schema again.",
+			client: func() *fakeClient { return fakeOpenAPI(testOpenAPISpec, nil) },
 			gvk:    testOther,
-			gets:   1,
-			want:   want{calls: 2},
-		},
-		"KindStillMissingErrors": {
-			reason: "A kind missing from the GroupVersion even after a refetch should be an error.",
-			client: func() *openapitest.FakeClient { return fakeOpenAPI(testOpenAPISpec, nil) },
-			gvk:    testOther,
-			gets:   1,
-			want:   want{calls: 2, err: errors.Errorf(errFmtNoKind, testOther.String())},
+			gets:   2,
+			want:   want{paths: 1, schema: 1, err: errors.Errorf(errFmtNoKind, testOther.String())},
 		},
 	}
 
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			fc := tc.client()
-			c := &countingClient{Client: fc}
+			c := tc.client()
 			p := NewOpenAPITypeConverterProvider(c)
-
-			if tc.update != "" {
-				// Cache the GroupVersion as first served, then serve the update.
-				if _, err := p.TypeConverterFor(context.Background(), testGVK); err != nil {
-					t.Fatal(err)
-				}
-
-				fc.PathsMap[testGVPath] = openapitest.FakeGroupVersion{GVSpec: []byte(tc.update)}
-			}
 
 			for range tc.gets {
 				tconv, err := p.TypeConverterFor(context.Background(), tc.gvk)
@@ -207,20 +284,97 @@ func TestOpenAPITypeConverterProvider(t *testing.T) {
 				}
 			}
 
-			if diff := cmp.Diff(tc.want.calls, c.calls); diff != "" {
-				t.Errorf("\n%s\nPaths calls: -want, +got:\n%s", tc.reason, diff)
+			paths, sch := c.calls()
+			if diff := cmp.Diff(want{paths: tc.want.paths, schema: tc.want.schema}, want{paths: paths, schema: sch}, cmp.AllowUnexported(want{})); diff != "" {
+				t.Errorf("\n%s\nreads of paths and schema: -want, +got:\n%s", tc.reason, diff)
 			}
 		})
 	}
 }
 
-func TestTypeConverterProviderFor(t *testing.T) {
-	t.Run("NilConfig", func(t *testing.T) {
-		if p, err := typeConverterProviderFor(&fake.Manager{}); p != nil || err != nil {
-			t.Errorf("typeConverterProviderFor(...): want nil provider and error for a nil config, got %v, %v", p, err)
+func TestOpenAPITypeConverterProviderRefresh(t *testing.T) {
+	type args struct {
+		ttl     time.Duration
+		hash    string
+		refresh bool
+	}
+
+	type want struct {
+		paths  int
+		schema int
+		err    error
+	}
+
+	cases := map[string]struct {
+		reason string
+		args   args
+		want   want
+	}{
+		"TTLExpiredHashChanged": {
+			reason: "After the TTL a GroupVersion whose hash changed should be fetched again, picking up a changed CRD.",
+			args:   args{ttl: 0, hash: "2"},
+			want:   want{paths: 2, schema: 2},
+		},
+		"TTLExpiredHashUnchanged": {
+			reason: "After the TTL a GroupVersion whose hash didn't change should not be fetched again.",
+			args:   args{ttl: 0, hash: "1"},
+			want:   want{paths: 2, schema: 1, err: errors.Errorf(errFmtNoKind, testOther.String())},
+		},
+		"WithinTTL": {
+			reason: "Within the TTL a changed schema should not be picked up.",
+			args:   args{ttl: time.Hour, hash: "2"},
+			want:   want{paths: 1, schema: 1, err: errors.Errorf(errFmtNoKind, testOther.String())},
+		},
+		"ForcedRefreshHashChanged": {
+			reason: "A forced refresh should read the paths within the TTL and fetch a GroupVersion whose hash changed.",
+			args:   args{ttl: time.Hour, hash: "2", refresh: true},
+			want:   want{paths: 2, schema: 2},
+		},
+		"ForcedRefreshHashUnchanged": {
+			reason: "A forced refresh should not fetch a GroupVersion whose hash didn't change.",
+			args:   args{ttl: time.Hour, hash: "1", refresh: true},
+			want:   want{paths: 2, schema: 1, err: errors.Errorf(errFmtNoKind, testOther.String())},
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			c := fakeOpenAPI(testOpenAPISpec, nil)
+			p := NewOpenAPITypeConverterProvider(c, WithSchemaTTL(tc.args.ttl))
+
+			if _, err := p.TypeConverterFor(context.Background(), testGVK); err != nil {
+				t.Fatal(err)
+			}
+
+			// The CRD gains the kind Other, served at the supplied hash.
+			c.serve(testGVPath, testOpenAPISpecWithOther, tc.args.hash, nil)
+
+			get := p.TypeConverterFor
+			if tc.args.refresh {
+				get = p.RefreshTypeConverterFor
+			}
+
+			_, err := get(context.Background(), testOther)
+			if diff := cmp.Diff(tc.want.err, err, test.EquateErrors()); diff != "" {
+				t.Errorf("\n%s\nTypeConverterFor(...): -want error, +got error:\n%s", tc.reason, diff)
+			}
+
+			paths, sch := c.calls()
+			if diff := cmp.Diff(want{paths: tc.want.paths, schema: tc.want.schema}, want{paths: paths, schema: sch}, cmp.AllowUnexported(want{})); diff != "" {
+				t.Errorf("\n%s\nreads of paths and schema: -want, +got:\n%s", tc.reason, diff)
+			}
+		})
+	}
+}
+
+func TestSharedTypeConverterProvider(t *testing.T) {
+	t.Run("NilConfigErrors", func(t *testing.T) {
+		_, err := SharedTypeConverterProvider(&fake.Manager{})
+		if diff := cmp.Diff(errors.New(errNoRESTConfig), err, test.EquateErrors()); diff != "" {
+			t.Errorf("SharedTypeConverterProvider(...): -want error, +got error:\n%s", diff)
 		}
 
-		r := defaultReferenceResolver(&fake.Manager{Client: &test.MockClient{}, Scheme: runtime.NewScheme()}, logging.NewNopLogger())
+		r := defaultReferenceResolver(&fake.Manager{Client: &test.MockClient{}, Scheme: runtime.NewScheme()}, logging.NewNopLogger(), true)
 		if r.types != nil {
 			t.Errorf("defaultReferenceResolver(...): want a resolver without a provider, got %#v", r)
 		}
@@ -230,29 +384,33 @@ func TestTypeConverterProviderFor(t *testing.T) {
 		cfg := &rest.Config{Host: "https://example.org"}
 		m := &fake.Manager{Client: &test.MockClient{}, Scheme: runtime.NewScheme(), Config: cfg}
 
-		p1, err := typeConverterProviderFor(m)
+		p1, err := SharedTypeConverterProvider(m)
 		if p1 == nil || err != nil {
-			t.Fatal("typeConverterProviderFor(...): want a provider for a valid config, got nil")
+			t.Fatalf("SharedTypeConverterProvider(...): want a provider for a valid config, got %v, %v", p1, err)
 		}
 
-		if p2, _ := typeConverterProviderFor(m); p1 != p2 {
-			t.Errorf("typeConverterProviderFor(...): want one provider per config, got %p and %p", p1, p2)
+		if p2, _ := SharedTypeConverterProvider(m); p1 != p2 {
+			t.Errorf("SharedTypeConverterProvider(...): want one provider per config, got %p and %p", p1, p2)
 		}
 
 		other := &fake.Manager{Config: &rest.Config{Host: "https://example.org"}}
-		if p3, _ := typeConverterProviderFor(other); p3 == p1 {
-			t.Error("typeConverterProviderFor(...): want a distinct provider for a distinct config")
+		if p3, _ := SharedTypeConverterProvider(other); p3 == p1 {
+			t.Error("SharedTypeConverterProvider(...): want a distinct provider for a distinct config")
 		}
 
-		if r := defaultReferenceResolver(m, logging.NewNopLogger()); r.types != p1 {
-			t.Errorf("defaultReferenceResolver(...): want the shared provider, got %#v", r)
+		if r := defaultReferenceResolver(m, logging.NewNopLogger(), true); r.types != p1 || r.reader != m.GetAPIReader() {
+			t.Errorf("defaultReferenceResolver(...): want the shared provider and the manager's API reader, got %#v", r)
+		}
+
+		if r := defaultReferenceResolver(m, logging.NewNopLogger(), false); r.types != nil {
+			t.Errorf("defaultReferenceResolver(...): want no provider unless schema-aware, got %#v", r)
 		}
 	})
 
 	t.Run("BadConfigErrors", func(t *testing.T) {
 		m := &fake.Manager{Config: &rest.Config{Host: "https://example.org", ExecProvider: &clientcmdapi.ExecConfig{}, AuthProvider: &clientcmdapi.AuthProviderConfig{}}}
-		if p, err := typeConverterProviderFor(m); p != nil || err == nil {
-			t.Errorf("typeConverterProviderFor(...): want an error for an unusable config, got %v, %v", p, err)
+		if p, err := SharedTypeConverterProvider(m); p != nil || err == nil {
+			t.Errorf("SharedTypeConverterProvider(...): want an error for an unusable config, got %v, %v", p, err)
 		}
 	})
 }
@@ -261,77 +419,116 @@ func TestTypeConverterProviderFor(t *testing.T) {
 type recordingLogger struct{ logging.Logger }
 
 func TestNewReconcilerReferenceResolver(t *testing.T) {
-	m := &fake.Manager{Client: &test.MockClient{}, Scheme: fake.SchemeWith(&fake.ModernManaged{})}
 	gvk := resource.ManagedKind(fake.GVK(&fake.ModernManaged{}))
 
-	t.Run("DefaultGetsReconcilerLogger", func(t *testing.T) {
-		l := &recordingLogger{Logger: logging.NewNopLogger()}
-
-		r := NewReconciler(m, gvk, WithLogger(l))
-		if rr, ok := r.managed.ReferenceResolver.(*APISimpleReferenceResolver); !ok || rr.log != l {
-			t.Errorf("NewReconciler(...): want the default resolver to use the reconciler's logger, got %#v", r.managed.ReferenceResolver)
-		}
-	})
-
-	t.Run("UserResolverKept", func(t *testing.T) {
-		rr := ReferenceResolverFn(func(_ context.Context, _ resource.Managed) error { return nil })
-
-		r := NewReconciler(m, gvk, WithLogger(logging.NewNopLogger()), WithReferenceResolver(rr))
-		if _, ok := r.managed.ReferenceResolver.(ReferenceResolverFn); !ok {
-			t.Errorf("NewReconciler(...): want the supplied resolver kept, got %#v", r.managed.ReferenceResolver)
-		}
-	})
-}
-
-// blockingClient blocks the first call to Paths until release is closed.
-type blockingClient struct {
-	openapi.Client
-
-	started, release chan struct{}
-	once             sync.Once
-}
-
-func (c *blockingClient) Paths() (map[string]openapi.GroupVersion, error) {
-	first := false
-	c.once.Do(func() { first = true })
-
-	if first {
-		close(c.started)
-		<-c.release
+	type want struct {
+		user        bool
+		schemaAware bool
 	}
 
-	return c.Client.Paths()
+	cases := map[string]struct {
+		reason string
+		config *rest.Config
+		o      []ReconcilerOption
+		want   want
+	}{
+		"DefaultDiffOnly": {
+			reason: "Without WithSchemaAwareReferenceResolution the default resolver should apply only the changed fields.",
+			config: &rest.Config{Host: "https://example.org"},
+		},
+		"SchemaAware": {
+			reason: "WithSchemaAwareReferenceResolution should give the default resolver the shared provider and the API reader.",
+			config: &rest.Config{Host: "https://example.org"},
+			o:      []ReconcilerOption{WithSchemaAwareReferenceResolution()},
+			want:   want{schemaAware: true},
+		},
+		"SchemaAwareNoConfigDiffOnly": {
+			reason: "If the shared provider can't be built, the default resolver should apply only the changed fields.",
+			o:      []ReconcilerOption{WithSchemaAwareReferenceResolution()},
+		},
+		"UserResolverKept": {
+			reason: "WithSchemaAwareReferenceResolution should not override WithReferenceResolver.",
+			config: &rest.Config{Host: "https://example.org"},
+			o: []ReconcilerOption{
+				WithReferenceResolver(ReferenceResolverFn(func(_ context.Context, _ resource.Managed) error { return nil })),
+				WithSchemaAwareReferenceResolution(),
+			},
+			want: want{user: true},
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			m := &fake.Manager{Client: &test.MockClient{}, Scheme: fake.SchemeWith(&fake.ModernManaged{}), Config: tc.config}
+			l := &recordingLogger{Logger: logging.NewNopLogger()}
+
+			r := NewReconciler(m, gvk, append([]ReconcilerOption{WithLogger(l)}, tc.o...)...)
+
+			if _, ok := r.managed.ReferenceResolver.(ReferenceResolverFn); ok != tc.want.user {
+				t.Fatalf("\n%s\nNewReconciler(...): want the supplied resolver kept: %t, got %#v", tc.reason, tc.want.user, r.managed.ReferenceResolver)
+			}
+
+			if tc.want.user {
+				return
+			}
+
+			rr, ok := r.managed.ReferenceResolver.(*APISimpleReferenceResolver)
+			if !ok || rr.log != l {
+				t.Fatalf("\n%s\nNewReconciler(...): want the default resolver to use the reconciler's logger, got %#v", tc.reason, r.managed.ReferenceResolver)
+			}
+
+			if got := rr.types != nil && rr.reader == m.GetAPIReader(); got != tc.want.schemaAware {
+				t.Errorf("\n%s\nNewReconciler(...): want a schema-aware resolver: %t, got %#v", tc.reason, tc.want.schemaAware, rr)
+			}
+		})
+	}
 }
 
 func TestOpenAPITypeConverterProviderConcurrent(t *testing.T) {
-	fc := fakeOpenAPI(testOpenAPISpec, nil)
-	fc.PathsMap["apis/other.org/v1"] = openapitest.FakeGroupVersion{GVSpec: []byte(strings.ReplaceAll(testOpenAPISpec, `"group": "example.org"`, `"group": "other.org"`))}
-	c := &blockingClient{Client: fc, started: make(chan struct{}), release: make(chan struct{})}
+	c := fakeOpenAPI(testOpenAPISpec, nil)
+	c.serve("apis/other.org/v1", strings.ReplaceAll(testOpenAPISpec, `"group": "example.org"`, `"group": "other.org"`), "1", nil)
+
+	blocked := c.gvs[testGVPath]
+	blocked.started, blocked.release = make(chan struct{}), make(chan struct{})
+
 	p := NewOpenAPITypeConverterProvider(c)
 
-	slow := make(chan error, 1)
+	// The first caller starts the fetch, then gives up.
+	ctx, cancel := context.WithCancel(context.Background())
+	first := make(chan error, 1)
+
+	go func() {
+		_, err := p.TypeConverterFor(ctx, testGVK)
+		first <- err
+	}()
+
+	<-blocked.started
+
+	// A second caller waits on the same fetch.
+	second := make(chan error, 1)
 
 	go func() {
 		_, err := p.TypeConverterFor(context.Background(), testGVK)
-		slow <- err
+		second <- err
 	}()
 
-	<-c.started
-
-	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	if _, err := p.TypeConverterFor(ctx, testGVK); !errors.Is(err, context.Canceled) {
-		t.Errorf("TypeConverterFor(...): want a waiter to honour its ctx, got %v", err)
+	if err := <-first; !errors.Is(err, context.Canceled) {
+		t.Errorf("TypeConverterFor(...): want the first caller to honour its ctx, got %v", err)
 	}
 
 	if _, err := p.TypeConverterFor(context.Background(), schema.GroupVersionKind{Group: "other.org", Version: "v1", Kind: "Thing"}); err != nil {
 		t.Errorf("TypeConverterFor(...): want another GroupVersion fetched while one is blocked, got %v", err)
 	}
 
-	close(c.release)
+	close(blocked.release)
 
-	if err := <-slow; err != nil {
-		t.Errorf("TypeConverterFor(...): %v", err)
+	if err := <-second; err != nil {
+		t.Errorf("TypeConverterFor(...): want a waiter unaffected by the first caller cancelling, got %v", err)
+	}
+
+	if _, sch := c.calls(); sch != 2 {
+		t.Errorf("TypeConverterFor(...): want one shared fetch per GroupVersion, got %d schema reads", sch)
 	}
 }

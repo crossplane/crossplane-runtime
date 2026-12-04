@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"time"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -40,53 +41,120 @@ const (
 	errFmtNoKind          = "no OpenAPI v3 schema for kind %q"
 )
 
+const (
+	// defaultSchemaTTL is how long the provider uses the OpenAPI v3 paths
+	// before reading them again to check for schema changes.
+	defaultSchemaTTL = 1 * time.Minute
+
+	// openAPIFetchTimeout bounds a read of the OpenAPI v3 paths or of a
+	// GroupVersion's schema.
+	openAPIFetchTimeout = 30 * time.Second
+)
+
 // An OpenAPITypeConverterProvider returns type converters built from the API
 // server's OpenAPI v3 schema of a GroupVersion. It fetches only the requested
-// GroupVersion, lazily on first use, and caches the converter for the lifetime
-// of the process. Different GroupVersions are fetched concurrently, and
-// concurrent calls for one GroupVersion share a single fetch. Failed fetches
-// are not cached. If a requested kind is missing from a cached GroupVersion,
-// for example because its CRD was installed after the first fetch, the
-// GroupVersion is fetched again once. A schema change to a kind that is
-// already cached is not picked up: it keeps the old list and map semantics
-// until restart. Providers are restarted when their CRDs are upgraded.
+// GroupVersion, lazily on first use, and caches its converter.
+//
+// The OpenAPI v3 paths list each GroupVersion with a hash of its schema. The
+// provider reads the paths at most once per TTL, or again when asked to refresh,
+// and fetches a GroupVersion's schema again only if its hash changed. A changed
+// CRD, for example a list that changed from atomic to map, is therefore picked
+// up within one TTL. A kind missing from a GroupVersion whose hash didn't change
+// is an error, without fetching the schema again.
+//
+// Concurrent calls share one read of the paths and one fetch per GroupVersion,
+// and different GroupVersions are fetched concurrently. Reads run detached from
+// the callers' contexts, with their own timeout, so a caller that gives up
+// doesn't fail the others. Failed reads are not cached.
 type OpenAPITypeConverterProvider struct {
 	client openapi.ClientWithContext
+	ttl    time.Duration
 
 	mu    sync.Mutex
+	gen   uint64
+	paths *pathsEntry
 	cache map[schema.GroupVersion]*tcEntry
 }
 
-// A tcEntry is the result of one fetch of a GroupVersion's type converter.
-// tc, kinds and err are set before done is closed.
+// A pathsEntry is the result of one read of the OpenAPI v3 paths. paths and err
+// are set before done is closed.
+type pathsEntry struct {
+	done    chan struct{}
+	gen     uint64
+	started time.Time
+	paths   map[string]openapi.GroupVersionWithContext
+	err     error
+}
+
+// A tcEntry is the result of one fetch of a GroupVersion's type converter, from
+// the schema at url in the paths read gen. tc, kinds and err are set before done
+// is closed.
 type tcEntry struct {
 	done  chan struct{}
+	url   string
+	gen   uint64
 	tc    managedfields.TypeConverter
 	kinds map[schema.GroupVersionKind]bool
 	err   error
 }
 
+// An OpenAPITypeConverterProviderOption configures an
+// OpenAPITypeConverterProvider.
+type OpenAPITypeConverterProviderOption func(*OpenAPITypeConverterProvider)
+
+// WithSchemaTTL specifies how long the provider uses the OpenAPI v3 paths before
+// reading them again to check for changed schemas. It bounds how long a changed
+// CRD can be served with its old schema. The default is one minute.
+func WithSchemaTTL(d time.Duration) OpenAPITypeConverterProviderOption {
+	return func(p *OpenAPITypeConverterProvider) {
+		p.ttl = d
+	}
+}
+
 // NewOpenAPITypeConverterProvider returns a TypeConverterProvider backed by the
 // supplied OpenAPI v3 client. It makes no calls until first used.
-func NewOpenAPITypeConverterProvider(c openapi.Client) *OpenAPITypeConverterProvider {
-	return &OpenAPITypeConverterProvider{client: openapi.ToClientWithContext(c), cache: map[schema.GroupVersion]*tcEntry{}}
+func NewOpenAPITypeConverterProvider(c openapi.Client, o ...OpenAPITypeConverterProviderOption) *OpenAPITypeConverterProvider {
+	p := &OpenAPITypeConverterProvider{client: openapi.ToClientWithContext(c), ttl: defaultSchemaTTL, cache: map[schema.GroupVersion]*tcEntry{}}
+	for _, fn := range o {
+		fn(p)
+	}
+
+	return p
 }
 
 // TypeConverterFor returns the type converter for the supplied
 // GroupVersionKind's GroupVersion. It returns an error if the GroupVersion's
-// schema doesn't describe the kind, even after fetching it again.
+// schema doesn't describe the kind.
 func (p *OpenAPITypeConverterProvider) TypeConverterFor(ctx context.Context, gvk schema.GroupVersionKind) (managedfields.TypeConverter, error) {
-	e, err := p.entry(ctx, gvk.GroupVersion(), nil)
+	return p.typeConverterFor(ctx, gvk, false)
+}
+
+// RefreshTypeConverterFor is like TypeConverterFor, but first reads the OpenAPI
+// v3 paths again even if the TTL hasn't passed, so a changed schema is fetched.
+func (p *OpenAPITypeConverterProvider) RefreshTypeConverterFor(ctx context.Context, gvk schema.GroupVersionKind) (managedfields.TypeConverter, error) {
+	return p.typeConverterFor(ctx, gvk, true)
+}
+
+func (p *OpenAPITypeConverterProvider) typeConverterFor(ctx context.Context, gvk schema.GroupVersionKind, refresh bool) (managedfields.TypeConverter, error) {
+	pe, err := p.readPaths(ctx, refresh)
 	if err != nil {
 		return nil, err
 	}
 
-	if e.kinds[gvk] {
-		return e.tc, nil
+	gv := gvk.GroupVersion()
+
+	key := "apis/" + gv.Group + "/" + gv.Version
+	if gv.Group == "" {
+		key = "api/" + gv.Version
 	}
 
-	// The kind may have been served since the cached fetch. Fetch once more.
-	if e, err = p.entry(ctx, gvk.GroupVersion(), e); err != nil {
+	g, ok := pe.paths[key]
+	if !ok {
+		return nil, errors.Errorf(errFmtNoOpenAPIPath, gv.String())
+	}
+
+	e, err := p.entry(ctx, gv, g, pe.gen)
+	if err != nil {
 		return nil, err
 	}
 
@@ -97,34 +165,39 @@ func (p *OpenAPITypeConverterProvider) TypeConverterFor(ctx context.Context, gvk
 	return e.tc, nil
 }
 
-// entry returns the completed cache entry for the supplied GroupVersion,
-// fetching it if needed. If stale is the cached entry it is replaced by a
-// fresh fetch; concurrent callers with the same stale entry share one fetch.
-func (p *OpenAPITypeConverterProvider) entry(ctx context.Context, gv schema.GroupVersion, stale *tcEntry) (*tcEntry, error) {
+// readPaths returns the completed read of the OpenAPI v3 paths. It reads them
+// again if the last read started more than the TTL ago, or if refresh is set
+// and the last read started before this call.
+func (p *OpenAPITypeConverterProvider) readPaths(ctx context.Context, refresh bool) (*pathsEntry, error) {
+	called := time.Now()
+
 	p.mu.Lock()
-	e, ok := p.cache[gv]
-	if ok && stale != nil && e == stale {
-		ok = false
-	}
-	if !ok {
-		e = &tcEntry{done: make(chan struct{})}
-		p.cache[gv] = e
+	e := p.paths
+	if e == nil || called.Sub(e.started) >= p.ttl || (refresh && e.started.Before(called)) {
+		p.gen++
+		e = &pathsEntry{done: make(chan struct{}), gen: p.gen, started: time.Now()}
+		p.paths = e
+
+		go func() {
+			fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), openAPIFetchTimeout)
+			defer cancel()
+
+			e.paths, e.err = p.client.PathsWithContext(fctx)
+			if e.err != nil {
+				e.err = errors.Wrap(e.err, errGetOpenAPIPaths)
+
+				// Don't cache the error; the next call reads again.
+				p.mu.Lock()
+				if p.paths == e {
+					p.paths = nil
+				}
+				p.mu.Unlock()
+			}
+
+			close(e.done)
+		}()
 	}
 	p.mu.Unlock()
-
-	if !ok {
-		e.tc, e.kinds, e.err = p.fetch(ctx, gv)
-		if e.err != nil {
-			// Don't cache the error; the next call fetches again.
-			p.mu.Lock()
-			if p.cache[gv] == e {
-				delete(p.cache, gv)
-			}
-			p.mu.Unlock()
-		}
-
-		close(e.done)
-	}
 
 	select {
 	case <-e.done:
@@ -134,22 +207,47 @@ func (p *OpenAPITypeConverterProvider) entry(ctx context.Context, gv schema.Grou
 	}
 }
 
-func (p *OpenAPITypeConverterProvider) fetch(ctx context.Context, gv schema.GroupVersion) (managedfields.TypeConverter, map[schema.GroupVersionKind]bool, error) {
-	paths, err := p.client.PathsWithContext(ctx)
-	if err != nil {
-		return nil, nil, errors.Wrap(err, errGetOpenAPIPaths)
-	}
+// entry returns the completed cache entry for the supplied GroupVersion,
+// fetching its schema from g if it isn't cached at g's URL, which includes the
+// schema's hash. A cached entry from a later read of the paths than gen is kept,
+// so a caller holding older paths doesn't replace a newer schema.
+func (p *OpenAPITypeConverterProvider) entry(ctx context.Context, gv schema.GroupVersion, g openapi.GroupVersionWithContext, gen uint64) (*tcEntry, error) {
+	url := g.ServerRelativeURL()
 
-	key := "apis/" + gv.Group + "/" + gv.Version
-	if gv.Group == "" {
-		key = "api/" + gv.Version
-	}
+	p.mu.Lock()
+	e, ok := p.cache[gv]
+	if !ok || (e.url != url && gen > e.gen) {
+		e = &tcEntry{done: make(chan struct{}), url: url, gen: gen}
+		p.cache[gv] = e
 
-	g, ok := paths[key]
-	if !ok {
-		return nil, nil, errors.Errorf(errFmtNoOpenAPIPath, gv.String())
-	}
+		go func() {
+			fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), openAPIFetchTimeout)
+			defer cancel()
 
+			e.tc, e.kinds, e.err = fetch(fctx, g)
+			if e.err != nil {
+				// Don't cache the error; the next call fetches again.
+				p.mu.Lock()
+				if p.cache[gv] == e {
+					delete(p.cache, gv)
+				}
+				p.mu.Unlock()
+			}
+
+			close(e.done)
+		}()
+	}
+	p.mu.Unlock()
+
+	select {
+	case <-e.done:
+		return e, e.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func fetch(ctx context.Context, g openapi.GroupVersionWithContext) (managedfields.TypeConverter, map[schema.GroupVersionKind]bool, error) {
 	b, err := g.SchemaWithContext(ctx, runtime.ContentTypeJSON)
 	if err != nil {
 		return nil, nil, errors.Wrap(err, errGetOpenAPISchema)
