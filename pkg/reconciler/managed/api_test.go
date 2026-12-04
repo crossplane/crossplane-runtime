@@ -25,6 +25,7 @@ import (
 
 	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
+	corev1 "k8s.io/api/core/v1"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -732,7 +733,7 @@ func objectToTypedErr(u *unstructured.Unstructured) error {
 // while the API server now serves testOpenAPISpecWithCID.
 func changedSchemaProvider() *OpenAPITypeConverterProvider {
 	c := fakeOpenAPI(testOpenAPISpec, nil)
-	p := NewOpenAPITypeConverterProvider(c, WithSchemaTTL(time.Hour))
+	p := NewOpenAPITypeConverterProvider(c, WithSchemaTTL(time.Hour), WithMinSchemaRefreshInterval(0))
 
 	if _, err := p.TypeConverterFor(context.Background(), testGVK); err != nil {
 		panic(err)
@@ -768,6 +769,8 @@ func TestResolveReferencesOwnedFields(t *testing.T) {
 		patchErr error
 		existing *unstructured.Unstructured
 		resolve  func(u *unstructured.Unstructured)
+		skipped  bool // no apply is sent, so mg should be restored to existing
+		check    func(u *unstructured.Unstructured) error
 		want     want
 	}{
 		"PreviouslyResolvedRefKept": {
@@ -889,6 +892,7 @@ func TestResolveReferencesOwnedFields(t *testing.T) {
 			existing: thing(`{"aId":"a","bId":"stale"}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`),
 			resolve:  removeField("spec", "forProvider", "bId"),
 			want:     want{},
+			skipped:  true,
 		},
 		"SetListReorderSkipped": {
 			reason:   "If resolution only reordered a set list another manager wrote, the apply would change nothing and should not be sent.",
@@ -896,6 +900,21 @@ func TestResolveReferencesOwnedFields(t *testing.T) {
 			existing: thing(`{"aId":"a","ids":["c1","c2"]}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`),
 			resolve:  setField([]any{"c2", "c1"}, "spec", "forProvider", "ids"),
 			want:     want{},
+			skipped:  true,
+		},
+		"NoOpRestoresClearedField": {
+			reason:   "If the apply is skipped, a later read of the managed resource should see the field resolution cleared, as the API server still has it.",
+			provider: staticTypeConverterProvider{},
+			existing: thing(`{"aId":"a","bId":"stale"}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`),
+			resolve:  removeField("spec", "forProvider", "bId"),
+			want:     want{},
+			skipped:  true,
+			check: func(u *unstructured.Unstructured) error {
+				if v, _, _ := unstructured.NestedString(u.Object, "spec", "forProvider", "bId"); v != "stale" {
+					return errors.Errorf("spec.forProvider.bId: want stale, got %q", v)
+				}
+				return nil
+			},
 		},
 		"CoOwnedReleased": {
 			reason:   "A field the resolver owns along with another manager should be released, so that manager can remove it later.",
@@ -962,7 +981,15 @@ func TestResolveReferencesOwnedFields(t *testing.T) {
 				t.Errorf("\n%s\nResolveReferences(...): want a conflict error, got %v", tc.reason, err)
 			}
 
-			tc.resolve(existing)
+			if tc.check != nil {
+				if err := tc.check(mg.Unstructured); err != nil {
+					t.Errorf("\n%s\nResolveReferences(...): %v", tc.reason, err)
+				}
+			}
+
+			if !tc.skipped {
+				tc.resolve(existing)
+			}
 
 			if diff := cmp.Diff(existing, mg.Unstructured); diff != "" {
 				t.Errorf("\n%s\nResolveReferences(...): managed resource mutated: -want, +got:\n%s", tc.reason, diff)
@@ -1321,5 +1348,18 @@ func TestResolveReferencesTypedEmptyGVK(t *testing.T) {
 				t.Errorf("\n%s\nResolveReferences(...): mutated the managed resource's GVK to %s", tc.reason, mg.GroupVersionKind())
 			}
 		})
+	}
+}
+
+func TestRestoreTyped(t *testing.T) {
+	from := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "cm", ResourceVersion: "3"}, Data: map[string]string{"a": "1"}}
+	mg := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: "cm", Labels: map[string]string{"added": "true"}}, Data: map[string]string{"b": "2"}}
+
+	if err := restore(mg, from); err != nil {
+		t.Fatal(err)
+	}
+
+	if diff := cmp.Diff(from, mg); diff != "" {
+		t.Errorf("restore(...): -want, +got:\n%s", diff)
 	}
 }

@@ -318,10 +318,10 @@ func TestOpenAPITypeConverterProviderRefresh(t *testing.T) {
 		"TTLExpiredHashUnchanged": {
 			reason: "After the TTL a GroupVersion whose hash didn't change should not be fetched again.",
 			args:   args{ttl: 0, hash: "1"},
-			want:   want{paths: 2, schema: 1, err: errors.Errorf(errFmtNoKind, testOther.String())},
+			want:   want{paths: 3, schema: 1, err: errors.Errorf(errFmtNoKind, testOther.String())},
 		},
 		"WithinTTL": {
-			reason: "Within the TTL a changed schema should not be picked up.",
+			reason: "Within the TTL and the minimum refresh interval a changed schema should not be picked up.",
 			args:   args{ttl: time.Hour, hash: "2"},
 			want:   want{paths: 1, schema: 1, err: errors.Errorf(errFmtNoKind, testOther.String())},
 		},
@@ -340,7 +340,14 @@ func TestOpenAPITypeConverterProviderRefresh(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			c := fakeOpenAPI(testOpenAPISpec, nil)
-			p := NewOpenAPITypeConverterProvider(c, WithSchemaTTL(tc.args.ttl))
+			// Only the explicitly forced refreshes skip the default minimum
+			// refresh interval; WithinTTL relies on it.
+			o := []OpenAPITypeConverterProviderOption{WithSchemaTTL(tc.args.ttl)}
+			if tc.args.refresh {
+				o = append(o, WithMinSchemaRefreshInterval(0))
+			}
+
+			p := NewOpenAPITypeConverterProvider(c, o...)
 
 			if _, err := p.TypeConverterFor(context.Background(), testGVK); err != nil {
 				t.Fatal(err)
@@ -530,5 +537,79 @@ func TestOpenAPITypeConverterProviderConcurrent(t *testing.T) {
 
 	if _, sch := c.calls(); sch != 2 {
 		t.Errorf("TypeConverterFor(...): want one shared fetch per GroupVersion, got %d schema reads", sch)
+	}
+}
+
+func TestOpenAPITypeConverterProviderMissingKindRefreshes(t *testing.T) {
+	c := fakeOpenAPI(testOpenAPISpec, nil)
+	p := NewOpenAPITypeConverterProvider(c, WithSchemaTTL(time.Hour), WithMinSchemaRefreshInterval(0))
+
+	if _, err := p.TypeConverterFor(context.Background(), testGVK); err != nil {
+		t.Fatal(err)
+	}
+
+	// A CRD for the kind Other is added to the cached GroupVersion.
+	c.serve(testGVPath, testOpenAPISpecWithOther, "2", nil)
+
+	if _, err := p.TypeConverterFor(context.Background(), testOther); err != nil {
+		t.Errorf("TypeConverterFor(...): want a kind added to a cached GroupVersion resolved within the TTL, got %v", err)
+	}
+
+	if paths, sch := c.calls(); paths != 2 || sch != 2 {
+		t.Errorf("TypeConverterFor(...): want 2 reads of the paths and 2 of the schema, got %d and %d", paths, sch)
+	}
+}
+
+func TestOpenAPITypeConverterProviderStalePaths(t *testing.T) {
+	errBoom := errors.New("boom")
+	c := fakeOpenAPI(testOpenAPISpec, nil)
+	c.serve("apis/other.org/v1", strings.ReplaceAll(testOpenAPISpec, `"group": "example.org"`, `"group": "other.org"`), "1", nil)
+	p := NewOpenAPITypeConverterProvider(c, WithSchemaTTL(0), WithMinSchemaRefreshInterval(0))
+
+	if _, err := p.TypeConverterFor(context.Background(), testGVK); err != nil {
+		t.Fatal(err)
+	}
+
+	c.mu.Lock()
+	c.pathsErr = errBoom
+	c.mu.Unlock()
+
+	if _, err := p.TypeConverterFor(context.Background(), testGVK); err != nil {
+		t.Errorf("TypeConverterFor(...): want a cached GroupVersion to use the last good paths after a failed read, got %v", err)
+	}
+
+	want := errors.Wrap(errBoom, errGetOpenAPIPaths)
+
+	if _, err := p.RefreshTypeConverterFor(context.Background(), testGVK); !errors.Is(err, errBoom) {
+		t.Errorf("RefreshTypeConverterFor(...): want %v, got %v", want, err)
+	}
+
+	if _, err := p.TypeConverterFor(context.Background(), schema.GroupVersionKind{Group: "other.org", Version: "v1", Kind: "Thing"}); !errors.Is(err, errBoom) {
+		t.Errorf("TypeConverterFor(...): want %v for a GroupVersion without a cached converter, got %v", want, err)
+	}
+}
+
+func TestOpenAPITypeConverterProviderMinRefresh(t *testing.T) {
+	c := fakeOpenAPI(testOpenAPISpec, nil)
+	p := NewOpenAPITypeConverterProvider(c, WithSchemaTTL(time.Hour), WithMinSchemaRefreshInterval(50*time.Millisecond))
+
+	for range 3 {
+		if _, err := p.RefreshTypeConverterFor(context.Background(), testGVK); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if paths, _ := c.calls(); paths != 1 {
+		t.Errorf("RefreshTypeConverterFor(...): want 1 read of the paths within the minimum refresh interval, got %d", paths)
+	}
+
+	time.Sleep(60 * time.Millisecond)
+
+	if _, err := p.RefreshTypeConverterFor(context.Background(), testGVK); err != nil {
+		t.Fatal(err)
+	}
+
+	if paths, _ := c.calls(); paths != 2 {
+		t.Errorf("RefreshTypeConverterFor(...): want a second read of the paths after the minimum refresh interval, got %d", paths)
 	}
 }

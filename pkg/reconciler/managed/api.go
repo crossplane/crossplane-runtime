@@ -19,6 +19,7 @@ package managed
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 
 	jsonpatch "github.com/evanphx/json-patch"
 	"github.com/google/go-cmp/cmp"
@@ -69,7 +70,7 @@ const (
 	errApplyNotObject            = "the reference resolution apply document is not a JSON object"
 	errMarshalApply              = "cannot marshal the reference resolution apply document into JSON"
 	errCompareTyped              = "cannot compare the existing and resolved objects"
-	errNotObject                 = "managed resource is not a Kubernetes object"
+	errRestoreManaged            = "cannot restore the managed resource to its state before reference resolution"
 )
 
 // NameAsExternalName writes the name of the managed resource to
@@ -322,7 +323,8 @@ func (a *APISimpleReferenceResolver) ResolveReferences(ctx context.Context, mg r
 		return nil
 	}
 
-	existing := mg.DeepCopyObject()
+	//nolint:forcetypeassert // A deep copy has the type of its original.
+	existing := mg.DeepCopyObject().(client.Object)
 
 	if err := rr.ResolveReferences(ctx, a.client); err != nil {
 		return errors.Wrap(err, errResolveReferences)
@@ -344,8 +346,15 @@ func (a *APISimpleReferenceResolver) ResolveReferences(ctx context.Context, mg r
 		patch, err = a.schemaAwareApply(ctx, existing, mg)
 	}
 
-	if err != nil || patch == nil {
+	if err != nil {
 		return err
+	}
+
+	if patch == nil {
+		// Nothing to apply. Reset mg to the state the API server has, as a
+		// Patch response would, so the rest of the reconcile doesn't act on
+		// values resolution changed but didn't persist.
+		return errors.Wrap(restore(mg, existing), errRestoreManaged)
 	}
 
 	return errors.Wrap(a.client.Patch(ctx, mg, client.RawPatch(types.ApplyPatchType, patch), client.FieldOwner(fieldOwnerAPISimpleRefResolver), client.ForceOwnership), errPatchManaged)
@@ -356,7 +365,7 @@ func (a *APISimpleReferenceResolver) ResolveReferences(ctx context.Context, mg r
 // or changed in resolved, taken from resolved using its schema. Unlike a JSON
 // merge diff, this keeps only the changed items of a map list, not the whole
 // list. It returns nil if the apply would change nothing.
-func (a *APISimpleReferenceResolver) schemaAwareApply(ctx context.Context, existing, resolved runtime.Object) ([]byte, error) {
+func (a *APISimpleReferenceResolver) schemaAwareApply(ctx context.Context, existing, resolved client.Object) ([]byte, error) {
 	// A typed object read without the cache may have no GVK. Look it up and
 	// set it on copies of both objects, so neither caller object is mutated.
 	gvk := existing.GetObjectKind().GroupVersionKind()
@@ -367,9 +376,11 @@ func (a *APISimpleReferenceResolver) schemaAwareApply(ctx context.Context, exist
 		}
 	}
 
-	existing = existing.DeepCopyObject()
+	//nolint:forcetypeassert // A deep copy has the type of its original.
+	existing = existing.DeepCopyObject().(client.Object)
 	existing.GetObjectKind().SetGroupVersionKind(gvk)
-	resolved = resolved.DeepCopyObject()
+	//nolint:forcetypeassert // A deep copy has the type of its original.
+	resolved = resolved.DeepCopyObject().(client.Object)
 	resolved.GetObjectKind().SetGroupVersionKind(gvk)
 
 	src, err := a.ownershipSource(ctx, existing)
@@ -397,12 +408,7 @@ func (a *APISimpleReferenceResolver) schemaAwareApply(ctx context.Context, exist
 // ownershipSource returns the object to read the resolver's ownership from:
 // existing, or if it has no managed fields at all, a copy read with the API
 // reader.
-func (a *APISimpleReferenceResolver) ownershipSource(ctx context.Context, existing runtime.Object) (metav1.Object, error) {
-	o, ok := existing.(client.Object)
-	if !ok {
-		return nil, errors.New(errNotObject)
-	}
-
+func (a *APISimpleReferenceResolver) ownershipSource(ctx context.Context, o client.Object) (metav1.Object, error) {
 	if len(o.GetManagedFields()) > 0 {
 		return o, nil
 	}
@@ -559,6 +565,25 @@ func typedApply(gvk schema.GroupVersionKind, resourceVersion string, owned, othe
 	out, err := json.Marshal(doc)
 
 	return out, errors.Wrap(err, errMarshalApply)
+}
+
+// restore sets mg to a copy of from, which has mg's type.
+func restore(mg, from runtime.Object) error {
+	if u, ok := mg.(runtime.Unstructured); ok {
+		//nolint:forcetypeassert // from has mg's type.
+		u.SetUnstructuredContent(runtime.DeepCopyJSON(from.(runtime.Unstructured).UnstructuredContent()))
+		return nil
+	}
+
+	b, err := json.Marshal(from)
+	if err != nil {
+		return err
+	}
+
+	v := reflect.ValueOf(mg).Elem()
+	v.Set(reflect.Zero(v.Type()))
+
+	return json.Unmarshal(b, mg)
 }
 
 // itemsContaining returns the map list items, as paths ending in a key
