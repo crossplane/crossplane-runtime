@@ -73,7 +73,7 @@ const (
 	errUntrackProviderConfig    = "cannot release ProviderConfigUsage"
 
 	errExternalResourceNotExist = "external resource does not exist"
-	errReconcileDeadline        = "reconcile did not finish within its deadline, an external call may have ignored its context"
+	errReconcileDeadline        = "reconcile did not finish within its deadline, check that the provider and external API are healthy and that the reconcile timeout is long enough"
 
 	errManagedNotImplemented = "managed resource does not implement connection details"
 )
