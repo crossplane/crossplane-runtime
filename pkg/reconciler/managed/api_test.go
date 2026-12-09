@@ -867,9 +867,50 @@ func TestResolveReferencesOwnedFields(t *testing.T) {
 				o.SetManagedFields(thing(`{}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`).GetManagedFields())
 				return nil
 			})},
-			existing: with(thing(`{"aId":"a"}`, ""), func(u *unstructured.Unstructured) { u.SetManagedFields(nil) }),
+			existing: with(thing(`{"aId":"a"}`, ""), func(u *unstructured.Unstructured) { u.SetManagedFields(nil); u.SetResourceVersion("5") }),
 			resolve:  setField("b", "spec", "forProvider", "bId"),
-			want:     want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","metadata":{"resourceVersion":"7"},"spec":{"forProvider":{"aId":"a","bId":"b"}}}`},
+			want:     want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","metadata":{"resourceVersion":"5"},"spec":{"forProvider":{"aId":"a","bId":"b"}}}`},
+		},
+		"StrippedManagedFieldsStaleCacheConflicts": {
+			reason:   "If the cached object without managed fields is stale, the apply should carry the cached resourceVersion so it fails with a conflict rather than force cached values over newer ones.",
+			provider: staticTypeConverterProvider{},
+			patchErr: errConflict,
+			reader: &test.MockClient{MockGet: test.NewMockGetFn(nil, func(o client.Object) error {
+				o.SetResourceVersion("7")
+				o.SetManagedFields(thing(`{}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`).GetManagedFields())
+				return nil
+			})},
+			existing: with(thing(`{"aId":"a"}`, ""), func(u *unstructured.Unstructured) { u.SetManagedFields(nil); u.SetResourceVersion("5") }),
+			resolve:  setField("b", "spec", "forProvider", "bId"),
+			want: want{
+				apply: `{"apiVersion":"example.org/v1","kind":"Thing","metadata":{"resourceVersion":"5"},"spec":{"forProvider":{"aId":"a","bId":"b"}}}`,
+				err:   errors.Wrap(errConflict, errPatchManaged),
+			},
+		},
+		"UnchangedNoOverlapSkipped": {
+			reason:   "If resolution changed nothing and the resolver shares no field with another manager, no apply should be sent and the API reader not called.",
+			provider: staticTypeConverterProvider{},
+			reader:   &test.MockClient{MockGet: test.NewMockGetFn(errBoom)},
+			existing: thing(`{"aId":"a"}`, `{"f:spec":{"f:forProvider":{"f:aId":{}}}}`),
+			resolve:  func(*unstructured.Unstructured) {},
+			want:     want{},
+		},
+		"UnchangedStrippedManagedFieldsSkipped": {
+			reason:   "If resolution changed nothing and the cached object has no managed fields, no apply should be sent and the API reader not called.",
+			provider: staticTypeConverterProvider{},
+			reader:   &test.MockClient{MockGet: test.NewMockGetFn(errBoom)},
+			existing: with(thing(`{"aId":"a"}`, ""), func(u *unstructured.Unstructured) { u.SetManagedFields(nil) }),
+			resolve:  func(*unstructured.Unstructured) {},
+			want:     want{},
+		},
+		"UnchangedOverlapReleased": {
+			reason:   "If resolution changed nothing but the resolver co-owns a field with another manager, the apply should be sent to release it.",
+			provider: staticTypeConverterProvider{},
+			existing: with(thing(`{"aId":"a","bId":"b"}`, `{"f:spec":{"f:forProvider":{"f:aId":{},"f:bId":{}}}}`), func(u *unstructured.Unstructured) {
+				u.SetManagedFields(append(u.GetManagedFields(), metav1.ManagedFieldsEntry{Manager: "composition", Operation: metav1.ManagedFieldsOperationApply, FieldsType: "FieldsV1", FieldsV1: &metav1.FieldsV1{Raw: []byte(`{"f:spec":{"f:forProvider":{"f:aId":{}}}}`)}}))
+			}),
+			resolve: func(*unstructured.Unstructured) {},
+			want:    want{apply: `{"apiVersion":"example.org/v1","kind":"Thing","spec":{"forProvider":{"bId":"b"}}}`},
 		},
 		"StrippedManagedFieldsReadError": {
 			reason:   "If the object can't be read with the API reader, resolution should return an error.",
@@ -1155,6 +1196,14 @@ func TestResolveReferencesServerSideApply(t *testing.T) {
 				{compose: `{}`, resolve: func(*unstructured.Unstructured) {}},
 			},
 			want: want{forProvider: `{"bId":"b","nested":{"x":"r"}}`, owned: ".spec.forProvider.bId\n.spec.forProvider.nested.x"},
+		},
+		"LegacyOverClaimReleasedWithoutChange": {
+			reason: "A field an older resolver claimed alongside the composition should be released even if no reference changes, so the composition can remove it.",
+			steps: []reconcileStep{
+				{compose: `{"aId":"c"}`, legacy: `{"aId":"c","bId":"b"}`, resolve: func(*unstructured.Unstructured) {}},
+				{compose: `{}`, resolve: func(*unstructured.Unstructured) {}},
+			},
+			want: want{forProvider: `{"bId":"b"}`, owned: ".spec.forProvider.bId"},
 		},
 		"InitProviderKeepsEarlierRefs": {
 			reason: "A reference resolved under spec.initProvider should survive resolving another.",

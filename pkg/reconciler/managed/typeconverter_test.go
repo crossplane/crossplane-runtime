@@ -573,6 +573,27 @@ func TestOpenAPITypeConverterProviderMissingKindRefreshes(t *testing.T) {
 	}
 }
 
+func TestOpenAPITypeConverterProviderMissingGroupVersionRefreshes(t *testing.T) {
+	c := &fakeClient{gvs: map[string]*fakeGV{}}
+	c.serve("apis/other.org/v1", strings.ReplaceAll(testOpenAPISpec, `"group": "example.org"`, `"group": "other.org"`), "1", nil)
+	p := NewOpenAPITypeConverterProvider(c, WithSchemaTTL(time.Hour), WithMinSchemaRefreshInterval(0))
+
+	if _, err := p.TypeConverterFor(context.Background(), schema.GroupVersionKind{Group: "other.org", Version: "v1", Kind: "Thing"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The first CRD of a new GroupVersion is published after the paths were read.
+	c.serve(testGVPath, testOpenAPISpec, "1", nil)
+
+	if _, err := p.TypeConverterFor(context.Background(), testGVK); err != nil {
+		t.Errorf("TypeConverterFor(...): want a GroupVersion added after the paths were read resolved within the TTL, got %v", err)
+	}
+
+	if paths, _ := c.calls(); paths != 2 {
+		t.Errorf("TypeConverterFor(...): want 2 reads of the paths, got %d", paths)
+	}
+}
+
 func TestOpenAPITypeConverterProviderStalePaths(t *testing.T) {
 	errBoom := errors.New("boom")
 	c := fakeOpenAPI(testOpenAPISpec, nil)

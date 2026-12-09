@@ -232,7 +232,13 @@ type APISimpleReferenceResolver struct {
 
 // A TypeConverterProvider returns the structured-merge-diff type converter for
 // the supplied GroupVersionKind. It returns an error if it has no schema for
-// the kind.
+// the kind. A provider may also implement
+//
+//	RefreshTypeConverterFor(ctx context.Context, gvk schema.GroupVersionKind) (managedfields.TypeConverter, error)
+//
+// which is optional. If it does, the resolver calls it once to fetch the schema
+// again when converting or comparing objects with the returned type converter
+// fails, for example because the CRD changed, and uses its result instead.
 type TypeConverterProvider interface {
 	TypeConverterFor(ctx context.Context, gvk schema.GroupVersionKind) (managedfields.TypeConverter, error)
 }
@@ -331,8 +337,13 @@ func (a *APISimpleReferenceResolver) ResolveReferences(ctx context.Context, mg r
 	}
 
 	if cmp.Equal(existing, mg, cmpopts.EquateEmpty()) {
-		// The resource didn't change during reference resolution.
-		return nil
+		// The resource didn't change during reference resolution. Apply only
+		// to release fields the resolver co-owns with another manager, e.g.
+		// claimed by an older, diff-only resolver.
+		overlap, err := a.coOwns(existing)
+		if err != nil || !overlap {
+			return err
+		}
 	}
 
 	var (
@@ -358,6 +369,22 @@ func (a *APISimpleReferenceResolver) ResolveReferences(ctx context.Context, mg r
 	}
 
 	return errors.Wrap(a.client.Patch(ctx, mg, client.RawPatch(types.ApplyPatchType, patch), client.FieldOwner(fieldOwnerAPISimpleRefResolver), client.ForceOwnership), errPatchManaged)
+}
+
+// coOwns reports whether the schema-aware resolver owns a field another
+// managed fields entry of o also owns. Without a schema or managed fields it
+// reports false.
+func (a *APISimpleReferenceResolver) coOwns(o client.Object) (bool, error) {
+	if a.types == nil || len(o.GetManagedFields()) == 0 {
+		return false, nil
+	}
+
+	owned, others, err := ownership(o.GetManagedFields())
+	if err != nil {
+		return false, err
+	}
+
+	return !owned.Intersection(others).Empty(), nil
 }
 
 // schemaAwareApply returns an apply document holding the fields the resolver
@@ -402,7 +429,9 @@ func (a *APISimpleReferenceResolver) schemaAwareApply(ctx context.Context, exist
 		a.log.Info("Reference resolution cleared fields the reference resolver doesn't own; leaving them in place", "fields", left.String())
 	}
 
-	return typedApply(gvk, src.GetResourceVersion(), owned, others, tvNew, c)
+	// Send the resourceVersion of the object the values were read from, not of
+	// a re-read ownership source, so a stale cache fails with a conflict.
+	return typedApply(gvk, existing.GetResourceVersion(), owned, others, tvNew, c)
 }
 
 // ownershipSource returns the object to read the resolver's ownership from:

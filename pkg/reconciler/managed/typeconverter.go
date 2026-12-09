@@ -233,6 +233,11 @@ func (p *OpenAPITypeConverterProvider) typeConverterFor(ctx context.Context, gvk
 
 	g, ok := paths[key]
 	if !ok {
+		if !refresh {
+			// The GroupVersion may have been published after the last read.
+			return p.typeConverterFor(ctx, gvk, true)
+		}
+
 		return nil, errors.Errorf(errFmtNoOpenAPIPath, gv.String())
 	}
 
