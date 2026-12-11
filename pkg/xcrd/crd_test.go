@@ -4310,3 +4310,126 @@ func TestSetCrdMetadata(t *testing.T) {
 		})
 	}
 }
+
+func TestNameLength(t *testing.T) {
+	xrd := func(scope *v1.CompositeResourceScope, maxLength *int64) *v1.CompositeResourceDefinition {
+		schema := `{"type":"object","properties":{"spec":{"type":"object"}}}`
+		if maxLength != nil {
+			schema = fmt.Sprintf(`{"type":"object","properties":{"metadata":{"type":"object","properties":{"name":{"type":"string","maxLength":%d}}},"spec":{"type":"object"}}}`, *maxLength)
+		}
+
+		return &v1.CompositeResourceDefinition{
+			ObjectMeta: metav1.ObjectMeta{Name: "coolcomposites.example.org"},
+			Spec: v1.CompositeResourceDefinitionSpec{
+				Scope: scope,
+				Group: "example.org",
+				Names: extv1.CustomResourceDefinitionNames{
+					Plural: "coolcomposites",
+					Kind:   "CoolComposite",
+				},
+				ClaimNames: &extv1.CustomResourceDefinitionNames{
+					Plural: "coolclaims",
+					Kind:   "CoolClaim",
+				},
+				Versions: []v1.CompositeResourceDefinitionVersion{{
+					Name:          "v1",
+					Served:        true,
+					Referenceable: true,
+					Schema: &v1.CompositeResourceValidation{
+						OpenAPIV3Schema: runtime.RawExtension{Raw: []byte(schema)},
+					},
+				}},
+			},
+		}
+	}
+
+	nameLength := func(crd *extv1.CustomResourceDefinition) *int64 {
+		return crd.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["metadata"].Properties["name"].MaxLength
+	}
+
+	type want struct {
+		composite int64
+		claim     int64
+	}
+
+	cases := map[string]struct {
+		reason    string
+		scope     *v1.CompositeResourceScope
+		maxLength *int64
+		want      want
+	}{
+		"ModernDefault": {
+			reason: "The name of a modern XR should be limited to the length of a label value by default.",
+			scope:  new(v1.CompositeResourceScopeNamespaced),
+			want:   want{composite: 63},
+		},
+		"ModernLowered": {
+			reason:    "A modern XRD should be able to lower the name length limit.",
+			scope:     new(v1.CompositeResourceScopeNamespaced),
+			maxLength: ptr.To[int64](10),
+			want:      want{composite: 10},
+		},
+		"ModernNamespacedRaised": {
+			reason:    "A modern XRD of a namespaced XR should be able to raise the name length limit.",
+			scope:     new(v1.CompositeResourceScopeNamespaced),
+			maxLength: ptr.To[int64](100),
+			want:      want{composite: 100},
+		},
+		"ModernClusterRaised": {
+			reason:    "A modern XRD of a cluster scoped XR should be able to raise the name length limit.",
+			scope:     new(v1.CompositeResourceScopeCluster),
+			maxLength: ptr.To[int64](249),
+			want:      want{composite: 249},
+		},
+		"ModernRaisedTooFar": {
+			reason:    "A modern XRD should not be able to raise the name length limit beyond the longest name the API server accepts.",
+			scope:     new(v1.CompositeResourceScopeNamespaced),
+			maxLength: ptr.To[int64](300),
+			want:      want{composite: 253},
+		},
+		"LegacyDefault": {
+			reason: "The names of a legacy XR and its claim should be limited to the length of a label value by default.",
+			want:   want{composite: 63, claim: 63},
+		},
+		"LegacyLowered": {
+			reason:    "A legacy XRD should be able to lower the name length limit of its XR and claim.",
+			scope:     new(v1.CompositeResourceScopeLegacyCluster),
+			maxLength: ptr.To[int64](10),
+			want:      want{composite: 10, claim: 10},
+		},
+		"LegacyNotRaised": {
+			reason:    "A legacy XRD should not be able to raise the name length limit of its XR or claim.",
+			scope:     new(v1.CompositeResourceScopeLegacyCluster),
+			maxLength: ptr.To[int64](100),
+			want:      want{composite: 63, claim: 63},
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			d := xrd(tc.scope, tc.maxLength)
+
+			crd, err := ForCompositeResource(d)
+			if err != nil {
+				t.Fatalf("\n%s\nForCompositeResource(...): unexpected error: %v", tc.reason, err)
+			}
+
+			if diff := cmp.Diff(new(tc.want.composite), nameLength(crd)); diff != "" {
+				t.Errorf("\n%s\nForCompositeResource(...): -want, +got:\n%s", tc.reason, diff)
+			}
+
+			if tc.want.claim == 0 {
+				return
+			}
+
+			crd, err = ForCompositeResourceClaim(d)
+			if err != nil {
+				t.Fatalf("\n%s\nForCompositeResourceClaim(...): unexpected error: %v", tc.reason, err)
+			}
+
+			if diff := cmp.Diff(new(tc.want.claim), nameLength(crd)); diff != "" {
+				t.Errorf("\n%s\nForCompositeResourceClaim(...): -want, +got:\n%s", tc.reason, diff)
+			}
+		})
+	}
+}
