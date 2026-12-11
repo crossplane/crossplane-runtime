@@ -674,28 +674,28 @@ schema = 3
     hash = 'sha256-z84XlyeWLcoYOvWLxPkPFgLkpjyb2Y4pdeGMyySOZQI='
 
   [mod.'k8s.io/api']
-    version = 'v0.37.3'
-    hash = 'sha256-gzWe9t3hZ/geJk9/FQ3ejcLGzCmHr7VsN6F7WudFnE4='
+    version = 'v0.37.4'
+    hash = 'sha256-gumyG+GShgs0BpAvzvht/hFrtIIHPrqSV7+Ov+fYBVM='
 
   [mod.'k8s.io/apiextensions-apiserver']
-    version = 'v0.37.3'
-    hash = 'sha256-kyC7qnIsiMhuoUcF5fdSElwjJ3/9oNcWkBY6cGGEh+o='
+    version = 'v0.37.4'
+    hash = 'sha256-RgSbKh8+R2ICLIZ5NNM4P9jbqn1sR53W5JCuo+cyTC8='
 
   [mod.'k8s.io/apimachinery']
-    version = 'v0.37.3'
-    hash = 'sha256-yQSo4cXMLoQpyApQqbZOyvp905KEYwJbQ62ARlKjj0U='
+    version = 'v0.37.4'
+    hash = 'sha256-+ven+009plovM+GwlGmDHIvhMJsIHGb0Tx407+3ZFUk='
 
   [mod.'k8s.io/client-go']
-    version = 'v0.37.3'
-    hash = 'sha256-V1L9m7nOWQBbsz0HTTGOWdo7GWIPMq1lOZAxmtsPJJ8='
+    version = 'v0.37.4'
+    hash = 'sha256-t3Mpcry/TT5aEm2s9zqNOmV4SEjdD9L7qkDwbWbYPvM='
 
   [mod.'k8s.io/code-generator']
-    version = 'v0.37.3'
-    hash = 'sha256-0w3o8HrHRYJroSAGBfoXXEG2V+l+LnNng7IwS5YVQYo='
+    version = 'v0.37.4'
+    hash = 'sha256-zHj8fd/CrnAgOupC0JLex8D+TUkzJ1Ou5wslRKTwfF0='
 
   [mod.'k8s.io/component-base']
-    version = 'v0.37.3'
-    hash = 'sha256-T/wgE1VxLlrRqFNIpVgB1teWAaZmYjDyCp1lEfYrTNo='
+    version = 'v0.37.4'
+    hash = 'sha256-3O69SWse5Mfasz6qGJbjU0oQJQNDUFdRbrTbWJs/aY8='
 
   [mod.'k8s.io/gengo/v2']
     version = 'v2.0.0-20260408192533-25e2208e0dc3'
