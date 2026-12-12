@@ -1009,7 +1009,7 @@ func TestSetExternalCreatePending(t *testing.T) {
 		"SetsTheCorrectKey": {
 			o:    &corev1.Pod{},
 			t:    now,
-			want: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{AnnotationKeyExternalCreatePending: now.Format(time.RFC3339)}}},
+			want: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{AnnotationKeyExternalCreatePending: now.Format(time.RFC3339Nano)}}},
 		},
 	}
 
@@ -1062,7 +1062,7 @@ func TestSetExternalCreateSucceeded(t *testing.T) {
 		"SetsTheCorrectKey": {
 			o:    &corev1.Pod{},
 			t:    now,
-			want: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{AnnotationKeyExternalCreateSucceeded: now.Format(time.RFC3339)}}},
+			want: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{AnnotationKeyExternalCreateSucceeded: now.Format(time.RFC3339Nano)}}},
 		},
 	}
 
@@ -1115,7 +1115,7 @@ func TestSetExternalCreateFailed(t *testing.T) {
 		"SetsTheCorrectKey": {
 			o:    &corev1.Pod{},
 			t:    now,
-			want: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{AnnotationKeyExternalCreateFailed: now.Format(time.RFC3339)}}},
+			want: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{AnnotationKeyExternalCreateFailed: now.Format(time.RFC3339Nano)}}},
 		},
 	}
 
@@ -1239,6 +1239,18 @@ func TestExternalCreateIncomplete(t *testing.T) {
 				AnnotationKeyExternalCreateFailed:  earlier,
 				AnnotationKeyExternalCreatePending: now,
 			}}},
+			want: true,
+		},
+		"RetryInSameSecondNeverCompleted": {
+			reason: "If Create is pending and an older failure happened earlier within the same second, it's incomplete.",
+			o: func() metav1.Object {
+				o := &corev1.Pod{}
+				failed := time.Now().Truncate(time.Second).Add(100 * time.Millisecond)
+				SetExternalCreateFailed(o, failed)
+				SetExternalCreatePending(o, failed.Add(100*time.Millisecond))
+
+				return o
+			}(),
 			want: true,
 		},
 	}

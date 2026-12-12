@@ -315,7 +315,7 @@ func GetExternalCreatePending(o metav1.Object) time.Time {
 // SetExternalCreatePending sets the time at which the external resource was
 // most recently pending creation to the supplied time.
 func SetExternalCreatePending(o metav1.Object, t time.Time) {
-	AddAnnotations(o, map[string]string{AnnotationKeyExternalCreatePending: t.Format(time.RFC3339)})
+	AddAnnotations(o, map[string]string{AnnotationKeyExternalCreatePending: t.Format(time.RFC3339Nano)})
 }
 
 // GetExternalCreateSucceeded returns the time at which the external resource
@@ -334,7 +334,7 @@ func GetExternalCreateSucceeded(o metav1.Object) time.Time {
 // SetExternalCreateSucceeded sets the time at which the external resource was
 // most recently created to the supplied time.
 func SetExternalCreateSucceeded(o metav1.Object, t time.Time) {
-	AddAnnotations(o, map[string]string{AnnotationKeyExternalCreateSucceeded: t.Format(time.RFC3339)})
+	AddAnnotations(o, map[string]string{AnnotationKeyExternalCreateSucceeded: t.Format(time.RFC3339Nano)})
 }
 
 // GetExternalCreateFailed returns the time at which the external resource
@@ -353,7 +353,7 @@ func GetExternalCreateFailed(o metav1.Object) time.Time {
 // SetExternalCreateFailed sets the time at which the external resource most
 // recently failed to create.
 func SetExternalCreateFailed(o metav1.Object, t time.Time) {
-	AddAnnotations(o, map[string]string{AnnotationKeyExternalCreateFailed: t.Format(time.RFC3339)})
+	AddAnnotations(o, map[string]string{AnnotationKeyExternalCreateFailed: t.Format(time.RFC3339Nano)})
 }
 
 // ExternalCreateIncomplete returns true if creation of the external resource

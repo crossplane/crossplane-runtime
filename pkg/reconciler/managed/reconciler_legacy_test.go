@@ -43,6 +43,32 @@ import (
 
 var _ reconcile.Reconciler = &Reconciler{}
 
+// equateApproxCreateAnnotations compares the external create annotations as
+// timestamps that may differ by up to a second, since they carry sub-second
+// precision and are set by both the test and the reconciler.
+var equateApproxCreateAnnotations = cmp.FilterPath(func(p cmp.Path) bool {
+	mi, ok := p.Last().(cmp.MapIndex)
+	if !ok {
+		return false
+	}
+	switch mi.Key().String() {
+	case meta.AnnotationKeyExternalCreatePending, meta.AnnotationKeyExternalCreateSucceeded, meta.AnnotationKeyExternalCreateFailed:
+		return true
+	}
+	return false
+}, cmp.Comparer(func(a, b string) bool {
+	ta, errA := time.Parse(time.RFC3339, a)
+	tb, errB := time.Parse(time.RFC3339, b)
+	if errA != nil || errB != nil {
+		return a == b
+	}
+	d := ta.Sub(tb)
+	if d < 0 {
+		d = -d
+	}
+	return d <= time.Second
+}))
+
 func TestReconciler(t *testing.T) {
 	type args struct {
 		m  manager.Manager
@@ -767,7 +793,7 @@ func TestReconciler(t *testing.T) {
 								xpv2.Creating().WithObservedGeneration(42),
 								xpv2.ReconcileError(errors.Wrap(errBoom, errUpdateManaged)).WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Errors while creating an external resource should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}
@@ -815,7 +841,7 @@ func TestReconciler(t *testing.T) {
 							want.SetConditions(xpv2.ReconcileError(errors.Wrap(errBoom, errReconcileCreate)).WithObservedGeneration(42))
 							want.SetConditions(xpv2.Creating().WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Errors while creating an external resource should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}
@@ -866,7 +892,7 @@ func TestReconciler(t *testing.T) {
 							want.SetConditions(xpv2.ReconcileError(errors.Wrap(errBoom, errUpdateManagedAnnotations)).WithObservedGeneration(42))
 							want.SetConditions(xpv2.Creating().WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Errors updating critical annotations after creation should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}
@@ -915,7 +941,7 @@ func TestReconciler(t *testing.T) {
 							want.SetConditions(xpv2.ReconcileError(errBoom).WithObservedGeneration(42))
 							want.SetConditions(xpv2.Creating().WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Errors publishing connection details after creation should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}
@@ -977,7 +1003,7 @@ func TestReconciler(t *testing.T) {
 							want.SetConditions(xpv2.ReconcileSuccess().WithObservedGeneration(42))
 							want.SetConditions(xpv2.Creating().WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Successful managed resource creation should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}
@@ -1017,7 +1043,7 @@ func TestReconciler(t *testing.T) {
 							want.SetConditions(xpv2.ReconcileSuccess().WithObservedGeneration(42))
 							want.SetConditions(xpv2.Creating().WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Successful managed resource creation should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}
@@ -1891,7 +1917,7 @@ func TestReconciler(t *testing.T) {
 							want.SetConditions(xpv2.ReconcileSuccess().WithObservedGeneration(42))
 							want.SetConditions(xpv2.Creating().WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Successful managed resource creation should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}
@@ -1933,7 +1959,7 @@ func TestReconciler(t *testing.T) {
 							want.SetConditions(xpv2.ReconcileSuccess().WithObservedGeneration(42))
 							want.SetConditions(xpv2.Creating().WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Successful managed resource creation should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}

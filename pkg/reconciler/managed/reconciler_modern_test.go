@@ -923,7 +923,7 @@ func TestModernReconciler(t *testing.T) {
 								xpv2.Creating().WithObservedGeneration(42),
 								xpv2.ReconcileError(errors.Wrap(errBoom, errUpdateManaged)).WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Errors while creating an external resource should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}
@@ -971,7 +971,7 @@ func TestModernReconciler(t *testing.T) {
 							want.SetConditions(xpv2.ReconcileError(errors.Wrap(errBoom, errReconcileCreate)).WithObservedGeneration(42))
 							want.SetConditions(xpv2.Creating().WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Errors while creating an external resource should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}
@@ -1022,7 +1022,7 @@ func TestModernReconciler(t *testing.T) {
 							want.SetConditions(xpv2.ReconcileError(errors.Wrap(errBoom, errUpdateManagedAnnotations)).WithObservedGeneration(42))
 							want.SetConditions(xpv2.Creating().WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Errors updating critical annotations after creation should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}
@@ -1071,7 +1071,7 @@ func TestModernReconciler(t *testing.T) {
 							want.SetConditions(xpv2.ReconcileError(errBoom).WithObservedGeneration(42))
 							want.SetConditions(xpv2.Creating().WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Errors publishing connection details after creation should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}
@@ -1133,7 +1133,7 @@ func TestModernReconciler(t *testing.T) {
 							want.SetConditions(xpv2.ReconcileSuccess().WithObservedGeneration(42))
 							want.SetConditions(xpv2.Creating().WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Successful managed resource creation should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}
@@ -1173,7 +1173,7 @@ func TestModernReconciler(t *testing.T) {
 							want.SetConditions(xpv2.ReconcileSuccess().WithObservedGeneration(42))
 							want.SetConditions(xpv2.Creating().WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Successful managed resource creation should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}
@@ -2047,7 +2047,7 @@ func TestModernReconciler(t *testing.T) {
 							want.SetConditions(xpv2.ReconcileSuccess().WithObservedGeneration(42))
 							want.SetConditions(xpv2.Creating().WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Successful managed resource creation should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}
@@ -2089,7 +2089,7 @@ func TestModernReconciler(t *testing.T) {
 							want.SetConditions(xpv2.ReconcileSuccess().WithObservedGeneration(42))
 							want.SetConditions(xpv2.Creating().WithObservedGeneration(42))
 
-							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second)); diff != "" {
+							if diff := cmp.Diff(want, obj, test.EquateConditions(), cmpopts.EquateApproxTime(1*time.Second), equateApproxCreateAnnotations); diff != "" {
 								reason := "Successful managed resource creation should be reported as a conditioned status."
 								t.Errorf("\nReason: %s\n-want, +got:\n%s", reason, diff)
 							}
