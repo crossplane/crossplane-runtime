@@ -23,7 +23,6 @@ import (
 	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -65,44 +64,44 @@ func TestNameAsExternalName(t *testing.T) {
 			client: &test.MockClient{MockUpdate: test.NewMockUpdateFn(errBoom)},
 			args: args{
 				ctx: context.Background(),
-				mg:  &fake.LegacyManaged{ObjectMeta: metav1.ObjectMeta{Name: testExternalName}},
+				mg:  &fake.LegacyManaged{Name: testExternalName},
 			},
 			want: want{
 				err: errors.Wrap(errBoom, errUpdateManaged),
-				mg: &fake.LegacyManaged{ObjectMeta: metav1.ObjectMeta{
+				mg: &fake.LegacyManaged{
 					Name:        testExternalName,
 					Annotations: map[string]string{meta.AnnotationKeyExternalName: testExternalName},
-				}},
+				},
 			},
 		},
 		"UpdateSuccessful": {
 			client: &test.MockClient{MockUpdate: test.NewMockUpdateFn(nil)},
 			args: args{
 				ctx: context.Background(),
-				mg:  &fake.LegacyManaged{ObjectMeta: metav1.ObjectMeta{Name: testExternalName}},
+				mg:  &fake.LegacyManaged{Name: testExternalName},
 			},
 			want: want{
 				err: nil,
-				mg: &fake.LegacyManaged{ObjectMeta: metav1.ObjectMeta{
+				mg: &fake.LegacyManaged{
 					Name:        testExternalName,
 					Annotations: map[string]string{meta.AnnotationKeyExternalName: testExternalName},
-				}},
+				},
 			},
 		},
 		"UpdateNotNeeded": {
 			args: args{
 				ctx: context.Background(),
-				mg: &fake.LegacyManaged{ObjectMeta: metav1.ObjectMeta{
+				mg: &fake.LegacyManaged{
 					Name:        testExternalName,
 					Annotations: map[string]string{meta.AnnotationKeyExternalName: "some-name"},
-				}},
+				},
 			},
 			want: want{
 				err: nil,
-				mg: &fake.LegacyManaged{ObjectMeta: metav1.ObjectMeta{
+				mg: &fake.LegacyManaged{
 					Name:        testExternalName,
 					Annotations: map[string]string{meta.AnnotationKeyExternalName: "some-name"},
-				}},
+				},
 			},
 		},
 	}
@@ -513,9 +512,7 @@ func TestPrepareJSONMerge(t *testing.T) {
 			args: args{
 				existing: &fake.LegacyManaged{},
 				resolved: &fake.LegacyManaged{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "resolved",
-					},
+					Name: "resolved",
 				},
 			},
 			want: want{

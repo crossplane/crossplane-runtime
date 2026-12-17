@@ -75,7 +75,7 @@ func TestNamespacedResolve(t *testing.T) {
 	}{
 		"FromDeleted": {
 			reason: "Should return early if the referencing managed resource was deleted",
-			from:   &fake.Managed{ObjectMeta: metav1.ObjectMeta{DeletionTimestamp: &now}},
+			from:   &fake.Managed{DeletionTimestamp: &now},
 			args: args{
 				req: NamespacedResolutionRequest{},
 			},
@@ -230,10 +230,8 @@ func TestNamespacedResolve(t *testing.T) {
 				},
 			},
 			from: &fake.Managed{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "some-mr",
-					Namespace: "from-ns",
-				},
+				Name:      "some-mr",
+				Namespace: "from-ns",
 			},
 			args: args{
 				req: NamespacedResolutionRequest{
@@ -264,10 +262,8 @@ func TestNamespacedResolve(t *testing.T) {
 				},
 			},
 			from: &fake.Managed{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "some-mr",
-					Namespace: "from-ns",
-				},
+				Name:      "some-mr",
+				Namespace: "from-ns",
 			},
 			args: args{
 				req: NamespacedResolutionRequest{
@@ -521,7 +517,7 @@ func TestNamespacedResolveMultiple(t *testing.T) {
 	}{
 		"FromDeleted": {
 			reason: "Should return early if the referencing managed resource was deleted",
-			from:   &fake.Managed{ObjectMeta: metav1.ObjectMeta{DeletionTimestamp: &now}},
+			from:   &fake.Managed{DeletionTimestamp: &now},
 			args: args{
 				req: MultiNamespacedResolutionRequest{},
 			},
@@ -682,10 +678,8 @@ func TestNamespacedResolveMultiple(t *testing.T) {
 				},
 			},
 			from: &fake.Managed{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "some-mr",
-					Namespace: "from-ns",
-				},
+				Name:      "some-mr",
+				Namespace: "from-ns",
 			},
 			args: args{
 				req: MultiNamespacedResolutionRequest{
@@ -716,10 +710,8 @@ func TestNamespacedResolveMultiple(t *testing.T) {
 				},
 			},
 			from: &fake.Managed{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "some-mr",
-					Namespace: "from-ns",
-				},
+				Name:      "some-mr",
+				Namespace: "from-ns",
 			},
 			args: args{
 				req: MultiNamespacedResolutionRequest{

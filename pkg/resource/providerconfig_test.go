@@ -184,11 +184,9 @@ func TestExtractSecret(t *testing.T) {
 				},
 				creds: xpv2.CommonCredentialSelectors{
 					SecretRef: &xpv2.SecretKeySelector{
-						SecretReference: xpv2.SecretReference{
-							Name:      "super",
-							Namespace: "secret",
-						},
-						Key: "creds",
+						Name:      "super",
+						Namespace: "secret",
+						Key:       "creds",
 					},
 				},
 			},
@@ -213,11 +211,9 @@ func TestExtractSecret(t *testing.T) {
 				},
 				creds: xpv2.CommonCredentialSelectors{
 					SecretRef: &xpv2.SecretKeySelector{
-						SecretReference: xpv2.SecretReference{
-							Name:      "super",
-							Namespace: "secret",
-						},
-						Key: "creds",
+						Name:      "super",
+						Namespace: "secret",
+						Key:       "creds",
 					},
 				},
 			},
