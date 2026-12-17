@@ -21,7 +21,6 @@ import (
 	"strings"
 
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/workqueue"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -80,11 +79,11 @@ func (e *EnqueueRequestForProviderConfig) addProviderConfig(obj runtime.Object, 
 		}
 
 		if strings.HasPrefix(refKind, "Cluster") {
-			queue.Add(reconcile.Request{NamespacedName: types.NamespacedName{Name: ref.Name}})
+			queue.Add(reconcile.Request{Name: ref.Name})
 		} else {
-			queue.Add(reconcile.Request{NamespacedName: types.NamespacedName{Name: ref.Name, Namespace: pcr.GetNamespace()}})
+			queue.Add(reconcile.Request{Name: ref.Name, Namespace: pcr.GetNamespace()})
 		}
 	case LegacyProviderConfigUsage:
-		queue.Add(reconcile.Request{NamespacedName: types.NamespacedName{Name: pcr.GetProviderConfigReference().Name}})
+		queue.Add(reconcile.Request{Name: pcr.GetProviderConfigReference().Name})
 	}
 }

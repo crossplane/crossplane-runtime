@@ -329,9 +329,7 @@ func TestReconcile(t *testing.T) {
 			args: args{
 				ctx: context.Background(),
 				crd: &apiextensionsv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "testresources.example.com",
-					},
+					Name: "testresources.example.com",
 					Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 						Group: "example.com",
 						Names: apiextensionsv1.CustomResourceDefinitionNames{
@@ -370,9 +368,7 @@ func TestReconcile(t *testing.T) {
 			args: args{
 				ctx: context.Background(),
 				crd: &apiextensionsv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "testresources.example.com",
-					},
+					Name: "testresources.example.com",
 					Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 						Group: "example.com",
 						Names: apiextensionsv1.CustomResourceDefinitionNames{
@@ -409,10 +405,8 @@ func TestReconcile(t *testing.T) {
 			args: args{
 				ctx: context.Background(),
 				crd: &apiextensionsv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:              "testresources.example.com",
-						DeletionTimestamp: &now,
-					},
+					Name:              "testresources.example.com",
+					DeletionTimestamp: &now,
 					Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 						Group: "example.com",
 						Names: apiextensionsv1.CustomResourceDefinitionNames{
@@ -449,9 +443,7 @@ func TestReconcile(t *testing.T) {
 			args: args{
 				ctx: context.Background(),
 				crd: &apiextensionsv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "testresources.example.com",
-					},
+					Name: "testresources.example.com",
 					Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 						Group: "example.com",
 						Names: apiextensionsv1.CustomResourceDefinitionNames{
@@ -489,9 +481,7 @@ func TestReconcile(t *testing.T) {
 			args: args{
 				ctx: context.Background(),
 				crd: &apiextensionsv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "testresources.example.com",
-					},
+					Name: "testresources.example.com",
 					Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 						Group: "example.com",
 						Names: apiextensionsv1.CustomResourceDefinitionNames{

@@ -28,7 +28,6 @@ import (
 	"google.golang.org/protobuf/testing/protocmp"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 
 	"github.com/crossplane/crossplane-runtime/v2/apis/changelogs/proto/v1alpha1"
@@ -78,10 +77,10 @@ func TestChangeLogger(t *testing.T) {
 		"ChangeLogsSuccess": {
 			reason: "Change log entry should be recorded successfully.",
 			args: args{
-				mr: &fake.Managed{ObjectMeta: metav1.ObjectMeta{
+				mr: &fake.Managed{
 					Name:        "cool-managed",
 					Annotations: map[string]string{meta.AnnotationKeyExternalName: "cool-managed"},
-				}},
+				},
 				err: errBoom,
 				ad:  AdditionalDetails{"key": "value", "key2": "value2"},
 				c:   &changeLogServiceClient{requests: []*v1alpha1.SendChangeLogRequest{}},
@@ -98,10 +97,10 @@ func TestChangeLogger(t *testing.T) {
 							Name:         "cool-managed",
 							ExternalName: "cool-managed",
 							Operation:    v1alpha1.OperationType_OPERATION_TYPE_CREATE,
-							Snapshot: mustObjectAsProtobufStruct(&fake.Managed{ObjectMeta: metav1.ObjectMeta{
+							Snapshot: mustObjectAsProtobufStruct(&fake.Managed{
 								Name:        "cool-managed",
 								Annotations: map[string]string{meta.AnnotationKeyExternalName: "cool-managed"},
-							}}),
+							}),
 							ErrorMessage:      new("boom"),
 							AdditionalDetails: AdditionalDetails{"key": "value", "key2": "value2"},
 						},
