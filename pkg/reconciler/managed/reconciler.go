@@ -21,6 +21,7 @@ import (
 	"math/rand"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 
 	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
@@ -29,6 +30,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/sets"
+	"k8s.io/client-go/discovery"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -57,6 +59,8 @@ const (
 
 // Error strings.
 const (
+	errNewDiscoveryClient              = "cannot create a discovery client"
+	errNoRESTConfig                    = "the manager has no REST config"
 	errFmtManagementPolicyNonDefault   = "`spec.managementPolicies` is set to a non-default value but the feature is not enabled: %s"
 	errFmtManagementPolicyNotSupported = "`spec.managementPolicies` is set to a value(%s) which is not supported. Check docs for supported policies"
 
@@ -612,6 +616,9 @@ type Reconciler struct {
 	metricRecorder            MetricRecorder
 	change                    ChangeLogger
 	deterministicExternalName bool
+
+	// schemaAwareRefs makes the default reference resolver schema-aware.
+	schemaAwareRefs bool
 }
 
 type mrManaged struct {
@@ -624,16 +631,68 @@ type mrManaged struct {
 	resource.ProviderConfigUsageCleaner
 }
 
+// defaultMRManaged returns the default managed resource dependencies. It leaves
+// the ReferenceResolver nil; NewReconciler sets the default one after applying
+// options, so it can use the reconciler's logger.
 func defaultMRManaged(m manager.Manager, mg resource.Managed) mrManaged {
 	return mrManaged{
 		CriticalAnnotationUpdater:  NewRetryingCriticalAnnotationUpdater(m.GetClient()),
 		Finalizer:                  resource.NewAPIFinalizer(m.GetClient(), FinalizerName),
 		Initializer:                NewNameAsExternalName(m.GetClient()),
-		ReferenceResolver:          NewAPISimpleReferenceResolver(m.GetClient()),
 		ConnectionPublisher:        NewAPISecretPublisher(m.GetClient(), m.GetScheme()),
 		LocalConnectionPublisher:   NewAPILocalSecretPublisher(m.GetClient(), m.GetScheme()),
 		ProviderConfigUsageCleaner: defaultProviderConfigUsageCleaner(m, mg),
 	}
+}
+
+// defaultReferenceResolver returns an APISimpleReferenceResolver that logs to
+// the supplied logger. If schemaAware is set it uses the manager's shared type
+// converter provider and API reader, or, if the provider can't be built, logs
+// why and applies only the fields that changed.
+func defaultReferenceResolver(m manager.Manager, l logging.Logger, schemaAware bool) *APISimpleReferenceResolver {
+	ro := []APISimpleReferenceResolverOption{WithResolverLogger(l)}
+
+	if schemaAware {
+		p, err := SharedTypeConverterProvider(m, WithSchemaLogger(l))
+		if err != nil {
+			l.Info("Cannot use schema-aware reference resolution; reference resolution will apply only the fields that changed", "error", err)
+		} else {
+			ro = append(ro, WithTypeConverterProvider(p), WithAPIReader(m.GetAPIReader()))
+		}
+	}
+
+	return NewAPISimpleReferenceResolver(m.GetClient(), ro...)
+}
+
+// typeConverterProviders holds one OpenAPITypeConverterProvider per manager
+// config, so all reconcilers of a manager share each GroupVersion's schema.
+var typeConverterProviders sync.Map //nolint:gochecknoglobals // A process-wide cache, keyed by *rest.Config.
+
+// SharedTypeConverterProvider returns the OpenAPI type converter provider shared
+// by everything that uses the supplied manager's REST config, for example to
+// pass to WithTypeConverterProvider. It returns an error if the manager has no
+// config or no discovery client can be built from it.
+//
+// The supplied options apply only when the provider is first created, so the
+// first caller for a config wins, e.g. the first reconciler's logger.
+func SharedTypeConverterProvider(m manager.Manager, o ...OpenAPITypeConverterProviderOption) (TypeConverterProvider, error) {
+	cfg := m.GetConfig()
+	if cfg == nil {
+		return nil, errors.New(errNoRESTConfig)
+	}
+
+	if p, ok := typeConverterProviders.Load(cfg); ok {
+		return p.(*OpenAPITypeConverterProvider), nil //nolint:forcetypeassert // Only this function stores values.
+	}
+
+	dc, err := discovery.NewDiscoveryClientForConfig(cfg)
+	if err != nil {
+		return nil, errors.Wrap(err, errNewDiscoveryClient)
+	}
+
+	p, _ := typeConverterProviders.LoadOrStore(cfg, NewOpenAPITypeConverterProvider(dc.OpenAPIV3(), o...))
+
+	return p.(*OpenAPITypeConverterProvider), nil //nolint:forcetypeassert // Only this function stores values.
 }
 
 // defaultProviderConfigUsageCleaner returns the cleaner that protects and
@@ -891,6 +950,22 @@ func WithReferenceResolver(rr ReferenceResolver) ReconcilerOption {
 	}
 }
 
+// WithSchemaAwareReferenceResolution makes the default reference resolver
+// schema-aware, so server-side apply keeps references resolved on earlier
+// reconciles. It uses the manager's SharedTypeConverterProvider, the
+// reconciler's logger and the manager's API reader. See
+// APISimpleReferenceResolver for what this changes. A schema-aware resolver
+// returns an error when it can't get the managed resource's OpenAPI schema,
+// which it reads from the API server's /openapi/v3 endpoint, or the resource's
+// managed fields. If the provider can't be built the default resolver applies
+// only the fields that changed, and NewReconciler logs why. It has no effect
+// with WithReferenceResolver.
+func WithSchemaAwareReferenceResolution() ReconcilerOption {
+	return func(r *Reconciler) {
+		r.schemaAwareRefs = true
+	}
+}
+
 // WithLogger specifies how the Reconciler should log messages.
 func WithLogger(l logging.Logger) ReconcilerOption {
 	return func(r *Reconciler) {
@@ -990,6 +1065,10 @@ func NewReconciler(m manager.Manager, of resource.ManagedKind, o ...ReconcilerOp
 
 	for _, ro := range o {
 		ro(r)
+	}
+
+	if r.managed.ReferenceResolver == nil {
+		r.managed.ReferenceResolver = defaultReferenceResolver(m, r.log, r.schemaAwareRefs)
 	}
 
 	return r
