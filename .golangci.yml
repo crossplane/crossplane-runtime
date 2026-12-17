@@ -238,7 +238,7 @@ linters:
       # support legacy resources, even though they're deprecated.
       - linters:
           - staticcheck
-        text: 'SA1019: resource\.Legacy.+ is deprecated:'
+        text: 'SA1019: (.+/)?resource\.Legacy.+ is deprecated:'
 
       # Some shared structs in apis/common/v1 are moved to
       # apis/common. To preserve a backward-compatible directory structure
