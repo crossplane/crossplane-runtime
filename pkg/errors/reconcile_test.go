@@ -71,7 +71,7 @@ func TestSilentlyRequeueOnConflict(t *testing.T) {
 				err:    kerrors.NewConflict(schema.GroupResource{Group: "nature", Resource: "stones"}, "foo", New("nested error")),
 			},
 			want: want{
-				result: reconcile.Result{Requeue: true},
+				result: reconcile.Result{RequeueAfter: time.Second},
 			},
 		},
 		{
@@ -83,7 +83,7 @@ func TestSilentlyRequeueOnConflict(t *testing.T) {
 					"outer error"),
 			},
 			want: want{
-				result: reconcile.Result{Requeue: true},
+				result: reconcile.Result{RequeueAfter: time.Second},
 			},
 		},
 	}

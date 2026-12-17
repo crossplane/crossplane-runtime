@@ -227,7 +227,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 
 	log = log.WithValues("usages", users)
 
-	res := reconcile.Result{Requeue: false}
+	res := reconcile.Result{}
 	if recheck {
 		res = reconcile.Result{RequeueAfter: shortWait}
 	}
@@ -254,7 +254,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (reco
 		}
 
 		// We've been deleted - there's no more work to do.
-		return reconcile.Result{Requeue: false}, nil
+		return reconcile.Result{}, nil
 	}
 
 	meta.AddFinalizer(pc, finalizer)
