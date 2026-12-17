@@ -1097,7 +1097,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		log.Debug(err.Error())
 
 		if kerrors.IsConflict(err) {
-			return reconcile.Result{Requeue: true}, nil
+			return reconcile.Result{RequeueAfter: time.Second}, nil
 		}
 
 		record.Event(managed, event.Warning(reasonManagementPolicyInvalid, err))
@@ -1125,13 +1125,13 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 			log.Debug("Cannot unpublish connection details", "error", err)
 
 			if kerrors.IsConflict(err) {
-				return reconcile.Result{Requeue: true}, nil
+				return reconcile.Result{RequeueAfter: time.Second}, nil
 			}
 
 			record.Event(managed, event.Warning(reasonCannotUnpublish, err))
 			status.MarkConditions(xpv2.Deleting(), xpv2.ReconcileError(err))
 
-			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		}
 
 		if err := r.managed.RemoveFinalizer(ctx, managed); err != nil {
@@ -1142,12 +1142,12 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 			log.Debug("Cannot remove managed resource finalizer", "error", err)
 
 			if kerrors.IsConflict(err) {
-				return reconcile.Result{Requeue: true}, nil
+				return reconcile.Result{RequeueAfter: time.Second}, nil
 			}
 
 			status.MarkConditions(xpv2.Deleting(), xpv2.ReconcileError(err))
 
-			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		}
 
 		// Release the usage after removing the managed resource finalizer so the
@@ -1158,9 +1158,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 			record.Event(managed, event.Warning(reasonCannotUntrack, uerr))
 			status.MarkConditions(xpv2.Deleting(), xpv2.ReconcileError(uerr))
 			if err := updateStatus(); err != nil {
-				return reconcile.Result{Requeue: true}, errors.Wrap(err, errUpdateManagedStatus)
+				return reconcile.Result{Requeue: true}, errors.Wrap(err, errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 			}
-			return reconcile.Result{Requeue: true}, uerr
+			return reconcile.Result{Requeue: true}, uerr //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		}
 
 		// We've successfully unpublished our managed resource's connection
@@ -1170,7 +1170,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		r.metricRecorder.recordDeleted(managed)
 		log.Debug("Successfully deleted managed resource")
 
-		return reconcile.Result{Requeue: false}, nil
+		return reconcile.Result{}, nil
 	}
 
 	if err := r.managed.Initialize(ctx, managed); err != nil {
@@ -1180,13 +1180,13 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		log.Debug("Cannot initialize managed resource", "error", err)
 
 		if kerrors.IsConflict(err) {
-			return reconcile.Result{Requeue: true}, nil
+			return reconcile.Result{RequeueAfter: time.Second}, nil
 		}
 
 		record.Event(managed, event.Warning(reasonCannotInitialize, err))
 		status.MarkConditions(xpv2.ReconcileError(err))
 
-		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 	}
 
 	// If we started but never completed creation of an external resource we
@@ -1200,7 +1200,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 			record.Event(managed, event.Warning(reasonCannotInitialize, errors.New(errCreateIncomplete)))
 			status.MarkConditions(xpv2.Creating(), xpv2.ReconcileError(errors.New(errCreateIncomplete)))
 
-			return reconcile.Result{Requeue: false}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+			return reconcile.Result{}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
 		}
 
 		log.Debug("Cannot determine creation result, but proceeding due to deterministic external name")
@@ -1225,13 +1225,13 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 			log.Debug("Cannot resolve managed resource references", "error", err)
 
 			if kerrors.IsConflict(err) {
-				return reconcile.Result{Requeue: true}, nil
+				return reconcile.Result{RequeueAfter: time.Second}, nil
 			}
 
 			record.Event(managed, event.Warning(reasonCannotResolveRefs, err))
 			status.MarkConditions(xpv2.ReconcileError(err))
 
-			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		}
 	}
 
@@ -1245,13 +1245,13 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		log.Debug("Cannot connect to provider", "error", err)
 
 		if kerrors.IsConflict(err) {
-			return reconcile.Result{Requeue: true}, nil
+			return reconcile.Result{RequeueAfter: time.Second}, nil
 		}
 
 		record.Event(managed, event.Warning(reasonCannotConnect, err))
 		status.MarkConditions(xpv2.ReconcileError(errors.Wrap(err, errReconcileConnect)))
 
-		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 	}
 
 	defer func() {
@@ -1276,14 +1276,14 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		log.Debug("Cannot protect ProviderConfigUsage", "error", err)
 
 		if kerrors.IsConflict(err) {
-			return reconcile.Result{Requeue: true}, nil
+			return reconcile.Result{RequeueAfter: time.Second}, nil
 		}
 
 		perr := errors.Wrap(err, errProtectProviderConfig)
 		record.Event(managed, event.Warning(reasonCannotProtect, perr))
 		status.MarkConditions(xpv2.ReconcileError(perr))
 
-		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 	}
 
 	observation, err := external.Observe(externalCtx, managed)
@@ -1297,13 +1297,13 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		log.Debug("Cannot observe external resource", "error", err)
 
 		if kerrors.IsConflict(err) {
-			return reconcile.Result{Requeue: true}, nil
+			return reconcile.Result{RequeueAfter: time.Second}, nil
 		}
 
 		record.Event(managed, event.Warning(reasonCannotObserve, err))
 		status.MarkConditions(xpv2.ReconcileError(errors.Wrap(err, errReconcileObserve)))
 
-		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 	}
 
 	// In the observe-only mode, !observation.ResourceExists will be an error
@@ -1330,7 +1330,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		log.Debug("Waiting for external resource existence to be confirmed")
 		record.Event(managed, event.Normal(reasonPending, "Waiting for external resource existence to be confirmed"))
 
-		return reconcile.Result{Requeue: true}, nil
+		return reconcile.Result{Requeue: true}, nil //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 	}
 
 	// deep copy the managed resource now that we've called Observe() and have
@@ -1346,7 +1346,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 			// There are other controllers monitoring this resource so preserve the external instance
 			// until all other finalizers have been removed
 			log.Debug("Delay external deletion until all finalizers have been removed")
-			return reconcile.Result{Requeue: true}, nil
+			return reconcile.Result{Requeue: true}, nil //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		}
 
 		if observation.ResourceExists && policy.ShouldDelete() {
@@ -1367,7 +1367,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 				record.Event(managed, event.Warning(reasonCannotDelete, err))
 				status.MarkConditions(xpv2.Deleting(), xpv2.ReconcileError(errors.Wrap(err, errReconcileDelete)))
 
-				return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+				return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 			}
 
 			// We've successfully requested deletion of our external resource.
@@ -1386,7 +1386,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 			record.Event(managed, event.Normal(reasonDeleted, "Successfully requested deletion of external resource"))
 			status.MarkConditions(xpv2.Deleting(), xpv2.ReconcileSuccess())
 
-			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		}
 
 		if err := r.managed.UnpublishConnection(ctx, managed, observation.ConnectionDetails); err != nil {
@@ -1397,13 +1397,13 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 			log.Debug("Cannot unpublish connection details", "error", err)
 
 			if kerrors.IsConflict(err) {
-				return reconcile.Result{Requeue: true}, nil
+				return reconcile.Result{RequeueAfter: time.Second}, nil
 			}
 
 			record.Event(managed, event.Warning(reasonCannotUnpublish, err))
 			status.MarkConditions(xpv2.Deleting(), xpv2.ReconcileError(err))
 
-			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		}
 
 		if err := r.managed.RemoveFinalizer(ctx, managed); err != nil {
@@ -1414,12 +1414,12 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 			log.Debug("Cannot remove managed resource finalizer", "error", err)
 
 			if kerrors.IsConflict(err) {
-				return reconcile.Result{Requeue: true}, nil
+				return reconcile.Result{RequeueAfter: time.Second}, nil
 			}
 
 			status.MarkConditions(xpv2.Deleting(), xpv2.ReconcileError(err))
 
-			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		}
 
 		// Release the usage after removing the managed resource finalizer so the
@@ -1430,9 +1430,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 			record.Event(managed, event.Warning(reasonCannotUntrack, uerr))
 			status.MarkConditions(xpv2.Deleting(), xpv2.ReconcileError(uerr))
 			if err := updateStatus(); err != nil {
-				return reconcile.Result{Requeue: true}, errors.Wrap(err, errUpdateManagedStatus)
+				return reconcile.Result{Requeue: true}, errors.Wrap(err, errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 			}
-			return reconcile.Result{Requeue: true}, uerr
+			return reconcile.Result{Requeue: true}, uerr //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		}
 
 		// We've successfully deleted our external resource (if necessary) and
@@ -1442,7 +1442,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		r.metricRecorder.recordDeleted(managed)
 		log.Debug("Successfully deleted managed resource")
 
-		return reconcile.Result{Requeue: false}, nil
+		return reconcile.Result{}, nil
 	}
 
 	if _, err := r.managed.PublishConnection(ctx, managed, observation.ConnectionDetails); err != nil {
@@ -1452,13 +1452,13 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		log.Debug("Cannot publish connection details", "error", err)
 
 		if kerrors.IsConflict(err) {
-			return reconcile.Result{Requeue: true}, nil
+			return reconcile.Result{RequeueAfter: time.Second}, nil
 		}
 
 		record.Event(managed, event.Warning(reasonCannotPublish, err))
 		status.MarkConditions(xpv2.ReconcileError(err))
 
-		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 	}
 
 	if err := r.managed.AddFinalizer(ctx, managed); err != nil {
@@ -1468,12 +1468,12 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		log.Debug("Cannot add finalizer", "error", err)
 
 		if kerrors.IsConflict(err) {
-			return reconcile.Result{Requeue: true}, nil
+			return reconcile.Result{RequeueAfter: time.Second}, nil
 		}
 
 		status.MarkConditions(xpv2.ReconcileError(err))
 
-		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 	}
 
 	if !observation.ResourceExists && policy.ShouldCreate() {
@@ -1490,13 +1490,13 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 			log.Debug(errUpdateManaged, "error", err)
 
 			if kerrors.IsConflict(err) {
-				return reconcile.Result{Requeue: true}, nil
+				return reconcile.Result{RequeueAfter: time.Second}, nil
 			}
 
 			record.Event(managed, event.Warning(reasonCannotUpdateManaged, errors.Wrap(err, errUpdateManaged)))
 			status.MarkConditions(xpv2.Creating(), xpv2.ReconcileError(errors.Wrap(err, errUpdateManaged)))
 
-			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		}
 
 		creation, err := external.Create(externalCtx, managed)
@@ -1537,7 +1537,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 
 			status.MarkConditions(xpv2.Creating(), xpv2.ReconcileError(errors.Wrap(err, errReconcileCreate)))
 
-			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		}
 
 		// In some cases our external-name may be set by Create above.
@@ -1564,13 +1564,13 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 			log.Debug(errUpdateManagedAnnotations, "error", err)
 
 			if kerrors.IsConflict(err) {
-				return reconcile.Result{Requeue: true}, nil
+				return reconcile.Result{RequeueAfter: time.Second}, nil
 			}
 
 			record.Event(managed, event.Warning(reasonCannotUpdateManaged, errors.Wrap(err, errUpdateManagedAnnotations)))
 			status.MarkConditions(xpv2.Creating(), xpv2.ReconcileError(errors.Wrap(err, errUpdateManagedAnnotations)))
 
-			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		}
 
 		if _, err := r.managed.PublishConnection(ctx, managed, creation.ConnectionDetails); err != nil {
@@ -1580,13 +1580,13 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 			log.Debug("Cannot publish connection details", "error", err)
 
 			if kerrors.IsConflict(err) {
-				return reconcile.Result{Requeue: true}, nil
+				return reconcile.Result{RequeueAfter: time.Second}, nil
 			}
 
 			record.Event(managed, event.Warning(reasonCannotPublish, err))
 			status.MarkConditions(xpv2.Creating(), xpv2.ReconcileError(err))
 
-			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		}
 
 		// We've successfully created our external resource. In many cases the
@@ -1597,7 +1597,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		record.Event(managed, event.Normal(reasonCreated, "Successfully requested creation of external resource"))
 		status.MarkConditions(xpv2.Creating(), xpv2.ReconcileSuccess())
 
-		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 	}
 
 	if observation.ResourceLateInitialized && policy.ShouldLateInitialize() {
@@ -1613,7 +1613,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 			record.Event(managed, event.Warning(reasonCannotUpdateManaged, err))
 			status.MarkConditions(xpv2.ReconcileError(errors.Wrap(err, errUpdateManaged)))
 
-			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+			return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		}
 	}
 
@@ -1676,7 +1676,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		record.Event(managed, event.Warning(reasonCannotUpdate, err))
 		status.MarkConditions(xpv2.ReconcileError(errors.Wrap(err, errReconcileUpdate)))
 
-		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 	}
 
 	// record the drift after the successful update.
@@ -1694,7 +1694,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req reconcile.Request) (resu
 		record.Event(managed, event.Warning(reasonCannotPublish, err))
 		status.MarkConditions(xpv2.ReconcileError(err))
 
-		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus)
+		return reconcile.Result{Requeue: true}, errors.Wrap(updateStatus(), errUpdateManagedStatus) //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 	}
 
 	// We've successfully updated our external resource. Per the below issue
