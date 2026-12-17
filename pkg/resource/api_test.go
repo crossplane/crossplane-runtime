@@ -22,7 +22,6 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -311,22 +310,22 @@ func TestManagedRemoveFinalizer(t *testing.T) {
 			client: &test.MockClient{MockUpdate: test.NewMockUpdateFn(errBoom)},
 			args: args{
 				ctx: context.Background(),
-				obj: &fake.Object{ObjectMeta: metav1.ObjectMeta{Finalizers: []string{finalizer}}},
+				obj: &fake.Object{Finalizers: []string{finalizer}},
 			},
 			want: want{
 				err: errors.Wrap(errBoom, errUpdateObject),
-				obj: &fake.Object{ObjectMeta: metav1.ObjectMeta{Finalizers: []string{}}},
+				obj: &fake.Object{Finalizers: []string{}},
 			},
 		},
 		"Successful": {
 			client: &test.MockClient{MockUpdate: test.NewMockUpdateFn(nil)},
 			args: args{
 				ctx: context.Background(),
-				obj: &fake.Object{ObjectMeta: metav1.ObjectMeta{Finalizers: []string{finalizer}}},
+				obj: &fake.Object{Finalizers: []string{finalizer}},
 			},
 			want: want{
 				err: nil,
-				obj: &fake.Object{ObjectMeta: metav1.ObjectMeta{Finalizers: []string{}}},
+				obj: &fake.Object{Finalizers: []string{}},
 			},
 		},
 	}
@@ -371,22 +370,22 @@ func TestAPIFinalizerAdder(t *testing.T) {
 			client: &test.MockClient{MockUpdate: test.NewMockUpdateFn(errBoom)},
 			args: args{
 				ctx: context.Background(),
-				obj: &fake.Object{ObjectMeta: metav1.ObjectMeta{Finalizers: []string{}}},
+				obj: &fake.Object{Finalizers: []string{}},
 			},
 			want: want{
 				err: errors.Wrap(errBoom, errUpdateObject),
-				obj: &fake.Object{ObjectMeta: metav1.ObjectMeta{Finalizers: []string{finalizer}}},
+				obj: &fake.Object{Finalizers: []string{finalizer}},
 			},
 		},
 		"Successful": {
 			client: &test.MockClient{MockUpdate: test.NewMockUpdateFn(nil)},
 			args: args{
 				ctx: context.Background(),
-				obj: &fake.Object{ObjectMeta: metav1.ObjectMeta{Finalizers: []string{}}},
+				obj: &fake.Object{Finalizers: []string{}},
 			},
 			want: want{
 				err: nil,
-				obj: &fake.Object{ObjectMeta: metav1.ObjectMeta{Finalizers: []string{finalizer}}},
+				obj: &fake.Object{Finalizers: []string{finalizer}},
 			},
 		},
 	}
