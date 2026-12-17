@@ -195,7 +195,7 @@ func TestModernReconciler(t *testing.T) {
 					}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"RemoveFinalizerErrorDeletionPolicyOrphan": {
 			reason: "Errors removing the managed resource finalizer should trigger a requeue after a short wait.",
@@ -232,7 +232,7 @@ func TestModernReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{RemoveFinalizerFn: func(_ context.Context, _ resource.Object) error { return errBoom }}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"DeleteSuccessfulDeletionPolicyOrphan": {
 			reason: "Successful managed resource deletion with no-delete management policy should not trigger a requeue or status update.",
@@ -270,7 +270,7 @@ func TestModernReconciler(t *testing.T) {
 					},
 				}
 			}(),
-			want: want{result: reconcile.Result{Requeue: false}},
+			want: want{result: reconcile.Result{}},
 		},
 		"UntrackErrorDeletionPolicyOrphan": {
 			reason: "Errors releasing the ProviderConfigUsage after orphaning the external resource should be returned.",
@@ -299,7 +299,7 @@ func TestModernReconciler(t *testing.T) {
 					}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}, err: errors.Wrap(errBoom, errUntrackProviderConfig)},
+			want: want{result: reconcile.Result{Requeue: true}, err: errors.Wrap(errBoom, errUntrackProviderConfig)}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"InitializeError": {
 			reason: "Errors initializing the managed resource should trigger a requeue after a short wait.",
@@ -328,7 +328,7 @@ func TestModernReconciler(t *testing.T) {
 					})),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"ExtraFinalizersDelayDelete": {
 			reason: "The existence of multiple finalizers should trigger a requeue after a short wait.",
@@ -364,7 +364,7 @@ func TestModernReconciler(t *testing.T) {
 					})),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"ExternalCreatePending": {
 			reason: "We should return early if the managed resource appears to be pending creation. We might have leaked a resource and don't want to create another.",
@@ -399,7 +399,7 @@ func TestModernReconciler(t *testing.T) {
 					WithInitializers(InitializerFn(func(_ context.Context, _ resource.Managed) error { return nil })),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: false}},
+			want: want{result: reconcile.Result{}},
 		},
 		"ResolveReferencesError": {
 			reason: "Errors during reference resolution references should trigger a requeue after a short wait.",
@@ -429,7 +429,7 @@ func TestModernReconciler(t *testing.T) {
 					})),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"ExternalConnectError": {
 			reason: "Errors connecting to the provider should trigger a requeue after a short wait.",
@@ -459,7 +459,7 @@ func TestModernReconciler(t *testing.T) {
 					})),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"ExternalDisconnectError": {
 			reason: "Error disconnecting from the provider should not trigger requeue.",
@@ -539,7 +539,7 @@ func TestModernReconciler(t *testing.T) {
 					})),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"CreationGracePeriod": {
 			reason: "If our resource appears not to exist during the creation grace period we should return early.",
@@ -571,7 +571,7 @@ func TestModernReconciler(t *testing.T) {
 					})),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"ExternalDeleteError": {
 			reason: "Errors deleting the external resource should trigger a requeue after a short wait.",
@@ -621,7 +621,7 @@ func TestModernReconciler(t *testing.T) {
 					})),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"ExternalDeleteSuccessful": {
 			reason: "A deleted managed resource with the 'delete' reclaim policy should delete its external resource then requeue after a short wait.",
@@ -671,7 +671,7 @@ func TestModernReconciler(t *testing.T) {
 					})),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"UnpublishConnectionDetailsDeletionPolicyDeleteError": {
 			reason: "Errors unpublishing connection details should trigger a requeue after a short wait.",
@@ -723,7 +723,7 @@ func TestModernReconciler(t *testing.T) {
 					}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"RemoveFinalizerErrorDeletionPolicyDelete": {
 			reason: "Errors removing the managed resource finalizer should trigger a requeue after a short wait.",
@@ -771,7 +771,7 @@ func TestModernReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{RemoveFinalizerFn: func(_ context.Context, _ resource.Object) error { return errBoom }}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"DeleteSuccessfulDeletionPolicyDelete": {
 			reason: "Successful managed resource deletion with deletion policy Delete should not trigger a requeue or status update.",
@@ -806,7 +806,7 @@ func TestModernReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{RemoveFinalizerFn: func(_ context.Context, _ resource.Object) error { return nil }}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: false}},
+			want: want{result: reconcile.Result{}},
 		},
 		"UntrackErrorDeletionPolicyDelete": {
 			reason: "Errors releasing the ProviderConfigUsage after deleting the external resource should be returned.",
@@ -842,7 +842,7 @@ func TestModernReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{RemoveFinalizerFn: func(_ context.Context, _ resource.Object) error { return nil }}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}, err: errors.Wrap(errBoom, errUntrackProviderConfig)},
+			want: want{result: reconcile.Result{Requeue: true}, err: errors.Wrap(errBoom, errUntrackProviderConfig)}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"PublishObservationConnectionDetailsError": {
 			reason: "Errors publishing connection details after observation should trigger a requeue after a short wait.",
@@ -876,7 +876,7 @@ func TestModernReconciler(t *testing.T) {
 					}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"AddFinalizerError": {
 			reason: "Errors adding a finalizer should trigger a requeue after a short wait.",
@@ -906,7 +906,7 @@ func TestModernReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return errBoom }}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"UpdateCreatePendingError": {
 			reason: "Errors while updating our external-create-pending annotation should trigger a requeue after a short wait.",
@@ -954,7 +954,7 @@ func TestModernReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return nil }}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"CreateExternalError": {
 			reason: "Errors while creating an external resource should trigger a requeue after a short wait.",
@@ -1005,7 +1005,7 @@ func TestModernReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return nil }}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"UpdateCriticalAnnotationsError": {
 			reason: "Errors updating critical annotations after creation should trigger a requeue after a short wait.",
@@ -1054,7 +1054,7 @@ func TestModernReconciler(t *testing.T) {
 					WithCriticalAnnotationUpdater(CriticalAnnotationUpdateFn(func(_ context.Context, _ client.Object) error { return errBoom })),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"PublishCreationConnectionDetailsError": {
 			reason: "Errors publishing connection details after creation should trigger a requeue after a short wait.",
@@ -1116,7 +1116,7 @@ func TestModernReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return nil }}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"CreateSuccessful": {
 			reason: "Successful managed resource creation should trigger a requeue after a short wait.",
@@ -1151,7 +1151,7 @@ func TestModernReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return nil }}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"CreateSuccessfulAfterExternalCreatePendingAndDeterministicName": {
 			reason: "Successful managed resource creation which was previously pending and has a deterministic external name should trigger a requeue after a short wait.",
@@ -1192,7 +1192,7 @@ func TestModernReconciler(t *testing.T) {
 					WithDeterministicExternalName(true),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"LateInitializeUpdateError": {
 			reason: "Errors updating a managed resource to persist late initialized fields should trigger a requeue after a short wait.",
@@ -1234,7 +1234,7 @@ func TestModernReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return nil }}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"ExternalResourceUpToDate": {
 			reason: "When the external resource exists and is up to date a requeue should be triggered after a long wait.",
@@ -1443,7 +1443,7 @@ func TestModernReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return nil }}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"PublishUpdateConnectionDetailsError": {
 			reason: "Errors publishing connection details after an update should trigger a requeue after a short wait.",
@@ -1500,7 +1500,7 @@ func TestModernReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return nil }}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"UpdateSuccessful": {
 			reason: "A successful managed resource update should trigger a requeue after a long wait.",
@@ -1867,7 +1867,7 @@ func TestModernReconciler(t *testing.T) {
 					})),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"ObserveOnlyPublishConnectionDetailsError": {
 			reason: "With Observe, errors publishing connection details after observation should trigger a requeue after a short wait.",
@@ -1918,7 +1918,7 @@ func TestModernReconciler(t *testing.T) {
 					}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"ObserveOnlySuccessfulObserve": {
 			reason: "With Observe, a successful managed resource observe should trigger a requeue after a long wait.",
@@ -2012,7 +2012,7 @@ func TestModernReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return nil }}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"ManagementPolicyCreateCreateSuccessful": {
 			reason: "Successful managed resource creation using management policy Create should trigger a requeue after a short wait.",
@@ -2054,7 +2054,7 @@ func TestModernReconciler(t *testing.T) {
 					WithFinalizer(resource.FinalizerFns{AddFinalizerFn: func(_ context.Context, _ resource.Object) error { return nil }}),
 				},
 			},
-			want: want{result: reconcile.Result{Requeue: true}},
+			want: want{result: reconcile.Result{Requeue: true}}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 		},
 		"ManagementPolicyImmutable": {
 			reason: "Successful reconciliation skipping update should trigger a requeue after a long wait.",
