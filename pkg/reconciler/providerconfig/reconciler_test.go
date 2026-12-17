@@ -215,7 +215,7 @@ func TestReconciler(t *testing.T) {
 				},
 			},
 			want: want{
-				result: reconcile.Result{Requeue: false},
+				result: reconcile.Result{},
 			},
 		},
 		"RemoveFinalizerError": {
@@ -267,7 +267,7 @@ func TestReconciler(t *testing.T) {
 				},
 			},
 			want: want{
-				result: reconcile.Result{Requeue: false},
+				result: reconcile.Result{},
 			},
 		},
 		"AddFinalizerError": {
@@ -310,7 +310,7 @@ func TestReconciler(t *testing.T) {
 				},
 			},
 			want: want{
-				result: reconcile.Result{Requeue: false},
+				result: reconcile.Result{},
 				err:    errors.Wrap(errBoom, errUpdateStatus),
 			},
 		},
@@ -333,7 +333,7 @@ func TestReconciler(t *testing.T) {
 				},
 			},
 			want: want{
-				result: reconcile.Result{Requeue: false},
+				result: reconcile.Result{},
 			},
 		},
 		"ListUsagesScopedToNamespaceWhenNamespaced": {
@@ -370,7 +370,7 @@ func TestReconciler(t *testing.T) {
 				},
 			},
 			want: want{
-				result:  reconcile.Result{Requeue: false},
+				result:  reconcile.Result{},
 				request: reconcile.Request{NamespacedName: types.NamespacedName{Name: "my-pc", Namespace: "test-ns"}},
 			},
 		},
@@ -407,7 +407,7 @@ func TestReconciler(t *testing.T) {
 				},
 			},
 			want: want{
-				result:  reconcile.Result{Requeue: false},
+				result:  reconcile.Result{},
 				request: reconcile.Request{NamespacedName: types.NamespacedName{Name: "my-pc"}},
 			},
 		},
@@ -752,7 +752,7 @@ func TestReapUsageWhileProviderConfigLives(t *testing.T) {
 		t.Fatalf("Reconcile(...): unexpected error: %v", err)
 	}
 
-	if diff := cmp.Diff(reconcile.Result{Requeue: false}, got); diff != "" {
+	if diff := cmp.Diff(reconcile.Result{}, got); diff != "" {
 		t.Errorf("Reconcile(...): -want, +got:\n%s", diff)
 	}
 
