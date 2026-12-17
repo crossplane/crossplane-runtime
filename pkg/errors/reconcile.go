@@ -18,6 +18,7 @@ package errors
 
 import (
 	"context"
+	"time"
 
 	kerrors "k8s.io/apimachinery/pkg/api/errors"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -28,7 +29,7 @@ import (
 // protocol.
 func SilentlyRequeueOnConflict(result reconcile.Result, err error) (reconcile.Result, error) {
 	if kerrors.IsConflict(Cause(err)) {
-		return reconcile.Result{Requeue: true}, nil
+		return reconcile.Result{RequeueAfter: time.Second}, nil
 	}
 
 	return result, err
