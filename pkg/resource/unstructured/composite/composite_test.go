@@ -27,7 +27,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -50,11 +49,9 @@ func TestWithGroupVersionKind(t *testing.T) {
 		"New": {
 			gvk: gvk,
 			want: &Unstructured{
-				Unstructured: unstructured.Unstructured{
-					Object: map[string]any{
-						"apiVersion": "g/v1",
-						"kind":       "k",
-					},
+				Object: map[string]any{
+					"apiVersion": "g/v1",
+					"kind":       "k",
 				},
 			},
 		},
@@ -97,9 +94,9 @@ func TestConditions(t *testing.T) {
 		},
 		"WeirdStatus": {
 			reason: "It should not be possible to set a condition when status is not an object.",
-			u: &Unstructured{Unstructured: unstructured.Unstructured{Object: map[string]any{
+			u: &Unstructured{Object: map[string]any{
 				"status": "wat",
-			}}},
+			}},
 			set:     []xpv2.Condition{xpv2.Available()},
 			get:     xpv2.TypeReady,
 			want:    xpv2.Condition{},
@@ -107,11 +104,11 @@ func TestConditions(t *testing.T) {
 		},
 		"WeirdStatusConditions": {
 			reason: "Conditions should be overwritten if they are not an object.",
-			u: &Unstructured{Unstructured: unstructured.Unstructured{Object: map[string]any{
+			u: &Unstructured{Object: map[string]any{
 				"status": map[string]any{
 					"conditions": "wat",
 				},
-			}}},
+			}},
 			set:     []xpv2.Condition{xpv2.Available()},
 			get:     xpv2.TypeReady,
 			want:    xpv2.Available(),
@@ -177,9 +174,9 @@ func TestClaimConditionTypes(t *testing.T) {
 		"WeirdStatus": {
 			reason: "It should not be possible to set a condition when status is not an object.",
 			u: &Unstructured{
-				Unstructured: unstructured.Unstructured{Object: map[string]any{
+				Object: map[string]any{
 					"status": "wat",
-				}},
+				},
 				Schema: SchemaLegacy,
 			},
 			set:  []xpv2.ConditionType{xpv2.ConditionType("DatabaseReady")},
@@ -188,11 +185,11 @@ func TestClaimConditionTypes(t *testing.T) {
 		"WeirdStatusClaimConditionTypes": {
 			reason: "Claim conditions should be overwritten if they are not an object.",
 			u: &Unstructured{
-				Unstructured: unstructured.Unstructured{Object: map[string]any{
+				Object: map[string]any{
 					"status": map[string]any{
 						"claimConditionTypes": "wat",
 					},
-				}},
+				},
 				Schema: SchemaLegacy,
 			},
 			set:  []xpv2.ConditionType{xpv2.ConditionType("DatabaseReady")},

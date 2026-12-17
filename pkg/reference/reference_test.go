@@ -200,7 +200,7 @@ func TestResolve(t *testing.T) {
 	}{
 		"FromDeleted": {
 			reason: "Should return early if the referencing managed resource was deleted",
-			from:   &fake.Managed{ObjectMeta: metav1.ObjectMeta{DeletionTimestamp: &now}},
+			from:   &fake.Managed{DeletionTimestamp: &now},
 			args: args{
 				req: ResolutionRequest{},
 			},
@@ -577,7 +577,7 @@ func TestResolveMultiple(t *testing.T) {
 	}{
 		"FromDeleted": {
 			reason: "Should return early if the referencing managed resource was deleted",
-			from:   &fake.Managed{ObjectMeta: metav1.ObjectMeta{DeletionTimestamp: &now}},
+			from:   &fake.Managed{DeletionTimestamp: &now},
 			args: args{
 				req: MultiResolutionRequest{},
 			},
