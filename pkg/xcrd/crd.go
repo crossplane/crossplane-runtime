@@ -29,6 +29,7 @@ import (
 	v1 "github.com/crossplane/crossplane/apis/v2/apiextensions/v1"
 	extv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/utils/ptr"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/errors"
@@ -80,12 +81,21 @@ func ForCompositeResource(xrd *v1.CompositeResourceDefinition) (*extv1.CustomRes
 
 	crd.Spec.Names.Categories = append(crd.Spec.Names.Categories, CategoryComposite)
 
-	// The composite name is used as a label value, so we must ensure it is not
-	// longer.
-	const maxCompositeNameLength = 63
+	// The composite name is used as a label value, so by default we must
+	// ensure it is not longer.
+	const defaultMaxCompositeNameLength = 63
+
+	// A modern XRD may raise the limit by specifying a larger maxLength for
+	// metadata.name, up to the longest name the API server accepts. Crossplane
+	// derives a label value from a name that is too long to be one. A legacy
+	// XR keeps the default limit, like the claim it may be bound to.
+	maxCompositeNameLength := int64(defaultMaxCompositeNameLength)
+	if scope != v1.CompositeResourceScopeLegacyCluster {
+		maxCompositeNameLength = int64(validation.DNS1123SubdomainMaxLength)
+	}
 
 	for i, vr := range xrd.Spec.Versions {
-		crdv, err := genCrdVersion(vr, maxCompositeNameLength)
+		crdv, err := genCrdVersion(vr, defaultMaxCompositeNameLength, maxCompositeNameLength)
 		if err != nil {
 			return nil, errors.Wrapf(err, errFmtGenCrd, "Composite Resource", xrd.Name)
 		}
@@ -135,7 +145,7 @@ func ForCompositeResourceClaim(xrd *v1.CompositeResourceDefinition) (*extv1.Cust
 	const maxClaimNameLength = 63
 
 	for i, vr := range xrd.Spec.Versions {
-		crdv, err := genCrdVersion(vr, maxClaimNameLength)
+		crdv, err := genCrdVersion(vr, maxClaimNameLength, maxClaimNameLength)
 		if err != nil {
 			return nil, errors.Wrapf(err, errFmtGenCrd, "Composite Resource Claim", xrd.Name)
 		}
@@ -155,7 +165,10 @@ func ForCompositeResourceClaim(xrd *v1.CompositeResourceDefinition) (*extv1.Cust
 	return crd, nil
 }
 
-func genCrdVersion(vr v1.CompositeResourceDefinitionVersion, maxNameLength int64) (*extv1.CustomResourceDefinitionVersion, error) {
+// genCrdVersion generates a CRD version from the supplied XRD version. Names
+// are limited to defaultNameLength, unless the XRD version's schema specifies
+// a maxLength for metadata.name. That length may not exceed maxNameLength.
+func genCrdVersion(vr v1.CompositeResourceDefinitionVersion, defaultNameLength, maxNameLength int64) (*extv1.CustomResourceDefinitionVersion, error) {
 	crdv := extv1.CustomResourceDefinitionVersion{
 		Name:                     vr.Name,
 		Served:                   vr.Served,
@@ -183,9 +196,9 @@ func genCrdVersion(vr v1.CompositeResourceDefinitionVersion, maxNameLength int64
 	crdv.Schema.OpenAPIV3Schema.Description = s.Description
 	crdv.Schema.OpenAPIV3Schema.XValidations = s.XValidations
 
-	maxLength := maxNameLength
-	if old := s.Properties["metadata"].Properties["name"].MaxLength; old != nil && *old < maxLength {
-		maxLength = *old
+	maxLength := defaultNameLength
+	if old := s.Properties["metadata"].Properties["name"].MaxLength; old != nil {
+		maxLength = min(*old, maxNameLength)
 	}
 
 	xName := crdv.Schema.OpenAPIV3Schema.Properties["metadata"].Properties["name"]
