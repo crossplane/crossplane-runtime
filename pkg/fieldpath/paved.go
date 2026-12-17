@@ -87,7 +87,7 @@ func (p *Paved) maxFieldPathIndexEnabled() bool {
 }
 
 // MarshalJSON to the underlying object.
-func (p Paved) MarshalJSON() ([]byte, error) {
+func (p *Paved) MarshalJSON() ([]byte, error) {
 	return json.Marshal(p.object)
 }
 
