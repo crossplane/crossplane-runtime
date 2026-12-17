@@ -48,12 +48,10 @@ var (
 	plural   = "coolcomposites"
 
 	d = &v1.CompositeResourceDefinition{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        name,
-			Labels:      labels,
-			Annotations: annotations,
-			UID:         types.UID("you-you-eye-dee"),
-		},
+		Name:        name,
+		Labels:      labels,
+		Annotations: annotations,
+		UID:         types.UID("you-you-eye-dee"),
 		Spec: v1.CompositeResourceDefinitionSpec{
 			Group: group,
 			Names: extv1.CustomResourceDefinitionNames{
@@ -199,12 +197,10 @@ func TestForCompositeResource(t *testing.T) {
 			reason: "A CRD should be generated from a modern CompositeResourceDefinitionVersion of a namespaced XR.",
 			args: args{
 				xrd: &v1.CompositeResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        name,
-						Labels:      labels,
-						Annotations: annotations,
-						UID:         types.UID("you-you-eye-dee"),
-					},
+					Name:        name,
+					Labels:      labels,
+					Annotations: annotations,
+					UID:         types.UID("you-you-eye-dee"),
 					Spec: v1.CompositeResourceDefinitionSpec{
 						Scope: new(v1.CompositeResourceScopeNamespaced),
 						Group: group,
@@ -227,12 +223,10 @@ func TestForCompositeResource(t *testing.T) {
 			},
 			want: want{
 				c: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:   name,
-						Labels: labels,
-						OwnerReferences: []metav1.OwnerReference{
-							meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
-						},
+					Name:   name,
+					Labels: labels,
+					OwnerReferences: []metav1.OwnerReference{
+						meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
 					},
 					Spec: extv1.CustomResourceDefinitionSpec{
 						Group: group,
@@ -468,12 +462,10 @@ func TestForCompositeResource(t *testing.T) {
 			reason: "A CRD should be generated from a modern CompositeResourceDefinitionVersion of a cluster scoped XR.",
 			args: args{
 				xrd: &v1.CompositeResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        name,
-						Labels:      labels,
-						Annotations: annotations,
-						UID:         types.UID("you-you-eye-dee"),
-					},
+					Name:        name,
+					Labels:      labels,
+					Annotations: annotations,
+					UID:         types.UID("you-you-eye-dee"),
 					Spec: v1.CompositeResourceDefinitionSpec{
 						Scope: new(v1.CompositeResourceScopeCluster),
 						Group: group,
@@ -496,12 +488,10 @@ func TestForCompositeResource(t *testing.T) {
 			},
 			want: want{
 				c: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:   name,
-						Labels: labels,
-						OwnerReferences: []metav1.OwnerReference{
-							meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
-						},
+					Name:   name,
+					Labels: labels,
+					OwnerReferences: []metav1.OwnerReference{
+						meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
 					},
 					Spec: extv1.CustomResourceDefinitionSpec{
 						Group: group,
@@ -738,12 +728,10 @@ func TestForCompositeResource(t *testing.T) {
 			reason: "Crossplane should replace any status.crossplane an XRD declares, the same way it replaces spec.crossplane.",
 			args: args{
 				xrd: &v1.CompositeResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        name,
-						Labels:      labels,
-						Annotations: annotations,
-						UID:         types.UID("you-you-eye-dee"),
-					},
+					Name:        name,
+					Labels:      labels,
+					Annotations: annotations,
+					UID:         types.UID("you-you-eye-dee"),
 					Spec: v1.CompositeResourceDefinitionSpec{
 						Scope: new(v1.CompositeResourceScopeNamespaced),
 						Group: group,
@@ -766,12 +754,10 @@ func TestForCompositeResource(t *testing.T) {
 			},
 			want: want{
 				c: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:   name,
-						Labels: labels,
-						OwnerReferences: []metav1.OwnerReference{
-							meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
-						},
+					Name:   name,
+					Labels: labels,
+					OwnerReferences: []metav1.OwnerReference{
+						meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
 					},
 					Spec: extv1.CustomResourceDefinitionSpec{
 						Group: group,
@@ -1012,12 +998,10 @@ func TestForCompositeResource(t *testing.T) {
 			},
 			want: want{
 				c: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:   name,
-						Labels: labels,
-						OwnerReferences: []metav1.OwnerReference{
-							meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
-						},
+					Name:   name,
+					Labels: labels,
+					OwnerReferences: []metav1.OwnerReference{
+						meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
 					},
 					Spec: extv1.CustomResourceDefinitionSpec{
 						Group: group,
@@ -1270,12 +1254,10 @@ func TestForCompositeResource(t *testing.T) {
 			reason: "A CRD should be generated from a CompositeResourceDefinitionVersion.",
 			args: args{
 				xrd: &v1.CompositeResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        name,
-						Labels:      labels,
-						Annotations: annotations,
-						UID:         types.UID("you-you-eye-dee"),
-					},
+					Name:        name,
+					Labels:      labels,
+					Annotations: annotations,
+					UID:         types.UID("you-you-eye-dee"),
 					Spec: v1.CompositeResourceDefinitionSpec{
 						Group: group,
 						Names: extv1.CustomResourceDefinitionNames{
@@ -1298,12 +1280,10 @@ func TestForCompositeResource(t *testing.T) {
 			},
 			want: want{
 				c: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:   name,
-						Labels: labels,
-						OwnerReferences: []metav1.OwnerReference{
-							meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
-						},
+					Name:   name,
+					Labels: labels,
+					OwnerReferences: []metav1.OwnerReference{
+						meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
 					},
 					Spec: extv1.CustomResourceDefinitionSpec{
 						Group: group,
@@ -1562,12 +1542,10 @@ func TestForCompositeResource(t *testing.T) {
 			},
 			want: want{
 				c: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:   name,
-						Labels: labels,
-						OwnerReferences: []metav1.OwnerReference{
-							meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
-						},
+					Name:   name,
+					Labels: labels,
+					OwnerReferences: []metav1.OwnerReference{
+						meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
 					},
 					Spec: extv1.CustomResourceDefinitionSpec{
 						Group: group,
@@ -1789,12 +1767,10 @@ func TestForCompositeResource(t *testing.T) {
 			},
 			want: want{
 				c: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:   name,
-						Labels: labels,
-						OwnerReferences: []metav1.OwnerReference{
-							meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
-						},
+					Name:   name,
+					Labels: labels,
+					OwnerReferences: []metav1.OwnerReference{
+						meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
 					},
 					Spec: extv1.CustomResourceDefinitionSpec{
 						Group: group,
@@ -2052,12 +2028,10 @@ func TestForCompositeResource(t *testing.T) {
 			},
 			want: want{
 				c: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:   name,
-						Labels: labels,
-						OwnerReferences: []metav1.OwnerReference{
-							meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
-						},
+					Name:   name,
+					Labels: labels,
+					OwnerReferences: []metav1.OwnerReference{
+						meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
 					},
 					Spec: extv1.CustomResourceDefinitionSpec{
 						Group: group,
@@ -2325,12 +2299,10 @@ func TestForCompositeResource(t *testing.T) {
 			},
 			want: want{
 				c: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:   name,
-						Labels: labels,
-						OwnerReferences: []metav1.OwnerReference{
-							meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
-						},
+					Name:   name,
+					Labels: labels,
+					OwnerReferences: []metav1.OwnerReference{
+						meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
 					},
 					Spec: extv1.CustomResourceDefinitionSpec{
 						Group: group,
@@ -2584,12 +2556,10 @@ func TestForCompositeResource(t *testing.T) {
 			reason: "A CRD should be generated with top-level x-kubernetes-validations outside of spec.",
 			args: args{
 				xrd: &v1.CompositeResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        name,
-						Labels:      labels,
-						Annotations: annotations,
-						UID:         types.UID("you-you-eye-dee"),
-					},
+					Name:        name,
+					Labels:      labels,
+					Annotations: annotations,
+					UID:         types.UID("you-you-eye-dee"),
 					Spec: v1.CompositeResourceDefinitionSpec{
 						Scope: new(v1.CompositeResourceScopeNamespaced),
 						Group: group,
@@ -2612,12 +2582,10 @@ func TestForCompositeResource(t *testing.T) {
 			},
 			want: want{
 				c: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:   name,
-						Labels: labels,
-						OwnerReferences: []metav1.OwnerReference{
-							meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
-						},
+					Name:   name,
+					Labels: labels,
+					OwnerReferences: []metav1.OwnerReference{
+						meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
 					},
 					Spec: extv1.CustomResourceDefinitionSpec{
 						Group: group,
@@ -2857,12 +2825,10 @@ func TestForCompositeResource(t *testing.T) {
 			reason: "A CRD should set Scale subresource based on the XRD subresources.",
 			args: args{
 				xrd: &v1.CompositeResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        name,
-						Labels:      labels,
-						Annotations: annotations,
-						UID:         types.UID("you-you-eye-dee"),
-					},
+					Name:        name,
+					Labels:      labels,
+					Annotations: annotations,
+					UID:         types.UID("you-you-eye-dee"),
 					Spec: v1.CompositeResourceDefinitionSpec{
 						Scope: new(v1.CompositeResourceScopeNamespaced),
 						Group: group,
@@ -2892,12 +2858,10 @@ func TestForCompositeResource(t *testing.T) {
 			},
 			want: want{
 				c: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:   name,
-						Labels: labels,
-						OwnerReferences: []metav1.OwnerReference{
-							meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
-						},
+					Name:   name,
+					Labels: labels,
+					OwnerReferences: []metav1.OwnerReference{
+						meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
 					},
 					Spec: extv1.CustomResourceDefinitionSpec{
 						Group: group,
@@ -3337,12 +3301,10 @@ func TestForCompositeResourceClaim(t *testing.T) {
 		"CompositeDeletionPolicyUnspecified": {
 			reason: "If default composite deletion unspecified on XRD, set no default value on claim's spec.compositeDeletionPolicy",
 			crd: &v1.CompositeResourceDefinition{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:        name,
-					Labels:      labels,
-					Annotations: annotations,
-					UID:         types.UID("you-you-eye-dee"),
-				},
+				Name:        name,
+				Labels:      labels,
+				Annotations: annotations,
+				UID:         types.UID("you-you-eye-dee"),
 				Spec: v1.CompositeResourceDefinitionSpec{
 					Group: group,
 					Names: extv1.CustomResourceDefinitionNames{
@@ -3369,12 +3331,10 @@ func TestForCompositeResourceClaim(t *testing.T) {
 			},
 
 			want: &extv1.CustomResourceDefinition{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:   claimPlural + "." + group,
-					Labels: labels,
-					OwnerReferences: []metav1.OwnerReference{
-						meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
-					},
+				Name:   claimPlural + "." + group,
+				Labels: labels,
+				OwnerReferences: []metav1.OwnerReference{
+					meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
 				},
 				Spec: extv1.CustomResourceDefinitionSpec{
 					Group: group,
@@ -3593,12 +3553,10 @@ func TestForCompositeResourceClaim(t *testing.T) {
 		"CompositeDeletionPolicySetToDefault": {
 			reason: "Propagate default composite deletion set on XRD as the default value on claim's spec.compositeDeletionPolicy",
 			crd: &v1.CompositeResourceDefinition{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:        name,
-					Labels:      labels,
-					Annotations: annotations,
-					UID:         types.UID("you-you-eye-dee"),
-				},
+				Name:        name,
+				Labels:      labels,
+				Annotations: annotations,
+				UID:         types.UID("you-you-eye-dee"),
 				Spec: v1.CompositeResourceDefinitionSpec{
 					Group:                        group,
 					DefaultCompositeDeletePolicy: &defaultPolicy,
@@ -3626,12 +3584,10 @@ func TestForCompositeResourceClaim(t *testing.T) {
 			},
 
 			want: &extv1.CustomResourceDefinition{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:   claimPlural + "." + group,
-					Labels: labels,
-					OwnerReferences: []metav1.OwnerReference{
-						meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
-					},
+				Name:   claimPlural + "." + group,
+				Labels: labels,
+				OwnerReferences: []metav1.OwnerReference{
+					meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
 				},
 				Spec: extv1.CustomResourceDefinitionSpec{
 					Group: group,
@@ -3885,12 +3841,10 @@ func TestForCompositeResourceClaimEmptyXrd(t *testing.T) {
 	schema := "{}"
 
 	d := &v1.CompositeResourceDefinition{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        name,
-			Labels:      labels,
-			Annotations: annotations,
-			UID:         types.UID("you-you-eye-dee"),
-		},
+		Name:        name,
+		Labels:      labels,
+		Annotations: annotations,
+		UID:         types.UID("you-you-eye-dee"),
 		Spec: v1.CompositeResourceDefinitionSpec{
 			Group: group,
 			Names: extv1.CustomResourceDefinitionNames{
@@ -3917,12 +3871,10 @@ func TestForCompositeResourceClaimEmptyXrd(t *testing.T) {
 	}
 
 	want := &extv1.CustomResourceDefinition{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:   claimPlural + "." + group,
-			Labels: labels,
-			OwnerReferences: []metav1.OwnerReference{
-				meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
-			},
+		Name:   claimPlural + "." + group,
+		Labels: labels,
+		OwnerReferences: []metav1.OwnerReference{
+			meta.AsController(meta.TypedReferenceTo(d, v1.CompositeResourceDefinitionGroupVersionKind)),
 		},
 		Spec: extv1.CustomResourceDefinitionSpec{
 			Group: group,
@@ -4139,16 +4091,12 @@ func TestSetCrdMetadata(t *testing.T) {
 			reason: "Should set CRD annotations only from XRD spec",
 			args: args{
 				crd: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test",
-					},
+					Name: "test",
 				},
 				xrd: &v1.CompositeResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test",
-						Annotations: map[string]string{
-							"example.com/some-xrd-annotation": "not-propagated",
-						},
+					Name: "test",
+					Annotations: map[string]string{
+						"example.com/some-xrd-annotation": "not-propagated",
 					},
 					Spec: v1.CompositeResourceDefinitionSpec{Metadata: &v1.CompositeResourceDefinitionSpecMetadata{
 						Annotations: map[string]string{
@@ -4158,11 +4106,9 @@ func TestSetCrdMetadata(t *testing.T) {
 				},
 			},
 			want: &extv1.CustomResourceDefinition{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: "test",
-					Annotations: map[string]string{
-						"cert-manager.io/inject-ca-from": "example1-ns/webhook1-certificate",
-					},
+				Name: "test",
+				Annotations: map[string]string{
+					"cert-manager.io/inject-ca-from": "example1-ns/webhook1-certificate",
 				},
 			},
 		},
@@ -4170,14 +4116,10 @@ func TestSetCrdMetadata(t *testing.T) {
 			reason: "Should set CRD labels from XRD spec",
 			args: args{
 				crd: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test",
-					},
+					Name: "test",
 				},
 				xrd: &v1.CompositeResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test",
-					},
+					Name: "test",
 					Spec: v1.CompositeResourceDefinitionSpec{Metadata: &v1.CompositeResourceDefinitionSpecMetadata{
 						Labels: map[string]string{
 							"example.com/some-crd-label":            "value1",
@@ -4187,12 +4129,10 @@ func TestSetCrdMetadata(t *testing.T) {
 				},
 			},
 			want: &extv1.CustomResourceDefinition{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: "test",
-					Labels: map[string]string{
-						"example.com/some-crd-label":            "value1",
-						"example.com/some-additional-crd-label": "value2",
-					},
+				Name: "test",
+				Labels: map[string]string{
+					"example.com/some-crd-label":            "value1",
+					"example.com/some-additional-crd-label": "value2",
 				},
 			},
 		},
@@ -4200,17 +4140,13 @@ func TestSetCrdMetadata(t *testing.T) {
 			reason: "Should set CRD labels by appending labels from the XRD spec to the ones of the XRD itself",
 			args: args{
 				crd: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test",
-					},
+					Name: "test",
 				},
 				xrd: &v1.CompositeResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test",
-						Labels: map[string]string{
-							"example.com/some-xrd-label":            "value1",
-							"example.com/some-additional-xrd-label": "value2",
-						},
+					Name: "test",
+					Labels: map[string]string{
+						"example.com/some-xrd-label":            "value1",
+						"example.com/some-additional-xrd-label": "value2",
 					},
 					Spec: v1.CompositeResourceDefinitionSpec{Metadata: &v1.CompositeResourceDefinitionSpecMetadata{
 						Labels: map[string]string{
@@ -4221,14 +4157,12 @@ func TestSetCrdMetadata(t *testing.T) {
 				},
 			},
 			want: &extv1.CustomResourceDefinition{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: "test",
-					Labels: map[string]string{
-						"example.com/some-xrd-label":            "value1",
-						"example.com/some-additional-xrd-label": "value2",
-						"example.com/some-crd-label":            "value3",
-						"example.com/some-additional-crd-label": "value4",
-					},
+				Name: "test",
+				Labels: map[string]string{
+					"example.com/some-xrd-label":            "value1",
+					"example.com/some-additional-xrd-label": "value2",
+					"example.com/some-crd-label":            "value3",
+					"example.com/some-additional-crd-label": "value4",
 				},
 			},
 		},
@@ -4236,21 +4170,17 @@ func TestSetCrdMetadata(t *testing.T) {
 			reason: "Should set CRD labels and annotations from XRD spec and XRD itself",
 			args: args{
 				crd: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test",
-					},
+					Name: "test",
 				},
 				xrd: &v1.CompositeResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test",
-						Annotations: map[string]string{
-							"example.com/some-xrd-annotation":                  "not-propagated",
-							"example.com/some-additional-xrd-label-annotation": "not-propagated",
-						},
-						Labels: map[string]string{
-							"example.com/some-xrd-label":            "value1",
-							"example.com/some-additional-xrd-label": "value2",
-						},
+					Name: "test",
+					Annotations: map[string]string{
+						"example.com/some-xrd-annotation":                  "not-propagated",
+						"example.com/some-additional-xrd-label-annotation": "not-propagated",
+					},
+					Labels: map[string]string{
+						"example.com/some-xrd-label":            "value1",
+						"example.com/some-additional-xrd-label": "value2",
 					},
 					Spec: v1.CompositeResourceDefinitionSpec{Metadata: &v1.CompositeResourceDefinitionSpecMetadata{
 						Annotations: map[string]string{
@@ -4265,18 +4195,16 @@ func TestSetCrdMetadata(t *testing.T) {
 				},
 			},
 			want: &extv1.CustomResourceDefinition{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: "test",
-					Annotations: map[string]string{
-						"example.com/some-crd-annotation":                  "value1",
-						"example.com/some-additional-crd-label-annotation": "value2",
-					},
-					Labels: map[string]string{
-						"example.com/some-xrd-label":            "value1",
-						"example.com/some-additional-xrd-label": "value2",
-						"example.com/some-crd-label":            "value3",
-						"example.com/some-additional-crd-label": "value4",
-					},
+				Name: "test",
+				Annotations: map[string]string{
+					"example.com/some-crd-annotation":                  "value1",
+					"example.com/some-additional-crd-label-annotation": "value2",
+				},
+				Labels: map[string]string{
+					"example.com/some-xrd-label":            "value1",
+					"example.com/some-additional-xrd-label": "value2",
+					"example.com/some-crd-label":            "value3",
+					"example.com/some-additional-crd-label": "value4",
 				},
 			},
 		},
@@ -4284,20 +4212,14 @@ func TestSetCrdMetadata(t *testing.T) {
 			reason: "Should do nothing if no annotations or labels are set in XRD spec or XRD itself",
 			args: args{
 				crd: &extv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test",
-					},
+					Name: "test",
 				},
 				xrd: &v1.CompositeResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test",
-					},
+					Name: "test",
 				},
 			},
 			want: &extv1.CustomResourceDefinition{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: "test",
-				},
+				Name: "test",
 			},
 		},
 	}

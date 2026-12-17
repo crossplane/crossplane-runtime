@@ -2728,9 +2728,7 @@ func TestShouldDelete(t *testing.T) {
 			args: args{
 				managementPoliciesEnabled: true,
 				managed: &fake.ModernManaged{
-					Manageable: fake.Manageable{
-						Policy: xpv2.ManagementPolicies{xpv2.ManagementActionAll},
-					},
+					Policy: xpv2.ManagementPolicies{xpv2.ManagementActionAll},
 				},
 			},
 			want: want{delete: true},
@@ -2740,9 +2738,7 @@ func TestShouldDelete(t *testing.T) {
 			args: args{
 				managementPoliciesEnabled: true,
 				managed: &fake.ModernManaged{
-					Manageable: fake.Manageable{
-						Policy: xpv2.ManagementPolicies{xpv2.ManagementActionDelete},
-					},
+					Policy: xpv2.ManagementPolicies{xpv2.ManagementActionDelete},
 				},
 			},
 			want: want{delete: true},
@@ -2752,9 +2748,7 @@ func TestShouldDelete(t *testing.T) {
 			args: args{
 				managementPoliciesEnabled: true,
 				managed: &fake.ModernManaged{
-					Manageable: fake.Manageable{
-						Policy: xpv2.ManagementPolicies{xpv2.ManagementActionObserve},
-					},
+					Policy: xpv2.ManagementPolicies{xpv2.ManagementActionObserve},
 				},
 			},
 			want: want{delete: false},
