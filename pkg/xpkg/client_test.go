@@ -1382,6 +1382,100 @@ func TestClientGetPullAlwaysTagMove(t *testing.T) {
 	}
 }
 
+func TestClientGetCacheKeyDigestCollision(t *testing.T) {
+	meta := `{"apiVersion":"meta.pkg.crossplane.io/v1","kind":"Provider","metadata":{"name":"%s"}}`
+
+	// Both sources share their first 50 characters, and both digests share
+	// their first 5 hex characters, so only the rest of the digest tells the
+	// two packages apart.
+	sqs := testSource + "-sqs@sha256:" + "beb79" + strings.Repeat("1", 59)
+	sns := testSource + "-sns@sha256:" + "beb79" + strings.Repeat("2", 59)
+	packages := map[string]string{
+		sqs: fmt.Sprintf(meta, "provider-aws-sqs"),
+		sns: fmt.Sprintf(meta, "provider-aws-sns"),
+	}
+	var fetched []string
+
+	c := &CachedClient{
+		fetcher: &MockFetcher{
+			MockFetch: func(_ context.Context, ref name.Reference, _ ...string) (v1.Image, error) {
+				fetched = append(fetched, ref.String())
+				content := CreateTarWithPackageYAML(packages[ref.String()])
+				return &MockImage{
+					MockManifest: func() (*v1.Manifest, error) {
+						return &v1.Manifest{
+							Layers: []v1.Descriptor{{
+								Annotations: map[string]string{AnnotationKey: PackageAnnotation},
+								Digest:      v1.Hash{Algorithm: "sha256", Hex: "layer123"},
+							}},
+						}, nil
+					},
+					MockLayerByDigest: func(_ v1.Hash) (v1.Layer, error) {
+						return NewMockLayer(content), nil
+					},
+				}, nil
+			},
+		},
+		parser: NewTestParser(t),
+		cache:  NewFsPackageCache("/cache", afero.NewMemMapFs()),
+		config: &MockConfigStore{
+			MockRewritePath: func(_ context.Context, _ string) (string, string, error) {
+				return "", "", nil
+			},
+			MockPullSecretFor: func(_ context.Context, _ string) (string, string, error) {
+				return "", "", nil
+			},
+			MockImageVerificationConfigFor: func(_ context.Context, _ string) (string, *v1beta1.ImageVerification, error) {
+				return "", nil, nil
+			},
+		},
+	}
+
+	steps := []struct {
+		reason      string
+		ref         string
+		wantName    string
+		wantFetched []string
+	}{
+		{
+			reason:      "The first Get should fetch the package.",
+			ref:         sqs,
+			wantName:    "provider-aws-sqs",
+			wantFetched: []string{sqs},
+		},
+		{
+			reason:      "A Get for a different package should fetch it, not return the cached package whose digest shares a prefix with it.",
+			ref:         sns,
+			wantName:    "provider-aws-sns",
+			wantFetched: []string{sqs, sns},
+		},
+		{
+			reason:      "A second Get for the first package should still be served from the cache.",
+			ref:         sqs,
+			wantName:    "provider-aws-sqs",
+			wantFetched: []string{sqs, sns},
+		},
+	}
+
+	for i, step := range steps {
+		got, err := c.Get(context.Background(), step.ref)
+		if err != nil {
+			t.Fatalf("step %d: %s\nGet(...): unexpected error: %v", i, step.reason, err)
+		}
+
+		gotName := ""
+		if m := got.GetMeta(); m != nil {
+			gotName = m.GetName()
+		}
+		if diff := cmp.Diff(step.wantName, gotName); diff != "" {
+			t.Errorf("step %d: %s\nGet(...): -want package name, +got package name:\n%s", i, step.reason, diff)
+		}
+		if diff := cmp.Diff(step.wantFetched, fetched); diff != "" {
+			t.Errorf("step %d: %s\nfetched references: -want, +got:\n%s", i, step.reason, diff)
+		}
+	}
+}
+
 func TestClientListVersions(t *testing.T) {
 	type args struct {
 		source string

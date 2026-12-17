@@ -95,6 +95,54 @@ func TestFriendlyID(t *testing.T) {
 	}
 }
 
+func TestCacheKey(t *testing.T) {
+	type args struct {
+		source string
+		digest string
+	}
+
+	cases := map[string]struct {
+		reason string
+		args   args
+		want   string
+	}{
+		"FullDigest": {
+			reason: "The whole digest should be kept, not only its first characters.",
+			args: args{
+				source: "xpkg.crossplane.io/crossplane-contrib/provider-aws-sns",
+				digest: "sha256:073c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f80",
+			},
+			want: "xpkg-crossplane-io-crossplane-contrib-provider-aws-sha256-073c1d2e3f405162738495a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f80",
+		},
+		"ShortSource": {
+			reason: "A source under the limit should not be truncated.",
+			args: args{
+				source: "xpkg.crossplane.io/crossplane/provider-nop",
+				digest: "sha256:1234",
+			},
+			want: "xpkg-crossplane-io-crossplane-provider-nop-sha256-1234",
+		},
+		"NoDot": {
+			reason: "The key should hold no period, which BuildPath would take for an extension.",
+			args: args{
+				source: "provider-nop",
+				digest: "sha256+b64u.v1:AbC-_12",
+			},
+			want: "provider-nop-sha256-b64u-v1-AbC--12",
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := CacheKey(tc.args.source, tc.args.digest)
+
+			if diff := cmp.Diff(tc.want, got); diff != "" {
+				t.Errorf("\n%s\nCacheKey(...): -want, +got:\n%s", tc.reason, diff)
+			}
+		})
+	}
+}
+
 func TestToDNSLabel(t *testing.T) {
 	cases := map[string]struct {
 		reason string

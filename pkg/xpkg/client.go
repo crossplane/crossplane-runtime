@@ -272,7 +272,7 @@ func (c *CachedClient) Get(ctx context.Context, ref string, opts ...GetOption) (
 		digest = desc.Digest.String()
 	}
 
-	cacheKey := FriendlyID(ParsePackageSourceFromReference(parsedOriginalRef), digest)
+	cacheKey := CacheKey(ParsePackageSourceFromReference(parsedOriginalRef), digest)
 
 	// The cache key includes the resolved digest, so a hit is the exact
 	// package we'd otherwise download. That holds for PullAlways too, which

@@ -82,6 +82,22 @@ func FriendlyID(name, hash string) string {
 	return ToDNSLabel(strings.Join([]string{truncate(name, 50), truncate(hash, 12)}, "-"))
 }
 
+// CacheKey builds the package cache key for a package source and its image
+// digest. Unlike FriendlyID it keeps the full digest, so two packages only share
+// a cache key when they are the same package. The source is truncated as in
+// FriendlyID to keep the key readable.
+func CacheKey(source, digest string) string {
+	d := []byte(digest)
+	for i, b := range d {
+		if ('a' <= b && b <= 'z') || ('A' <= b && b <= 'Z') || ('0' <= b && b <= '9') {
+			continue
+		}
+		d[i] = '-'
+	}
+
+	return ToDNSLabel(truncate(source, 50)) + "-" + string(d)
+}
+
 // ToDNSLabel converts the string to a valid DNS label.
 func ToDNSLabel(s string) string {
 	var cut strings.Builder
