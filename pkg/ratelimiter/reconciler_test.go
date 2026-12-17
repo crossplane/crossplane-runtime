@@ -57,11 +57,11 @@ func TestReconcile(t *testing.T) {
 			reason: "Requests that are not rate limited should be passed to the inner Reconciler.",
 			r: NewReconciler("test",
 				reconcile.Func(func(_ context.Context, _ reconcile.Request) (reconcile.Result, error) {
-					return reconcile.Result{Requeue: true}, nil
+					return reconcile.Result{Requeue: true}, nil //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 				}),
 				&predictableRateLimiter{}),
 			want: want{
-				res: reconcile.Result{Requeue: true},
+				res: reconcile.Result{Requeue: true}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 				err: nil,
 			},
 		},
@@ -77,7 +77,7 @@ func TestReconcile(t *testing.T) {
 			reason: "Returning requests that were previously rate limited should be allowed through without further rate limiting.",
 			r: func() reconcile.Reconciler {
 				inner := reconcile.Func(func(_ context.Context, _ reconcile.Request) (reconcile.Result, error) {
-					return reconcile.Result{Requeue: true}, nil
+					return reconcile.Result{Requeue: true}, nil //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 				})
 
 				// Rate limit the request once.
@@ -91,7 +91,7 @@ func TestReconcile(t *testing.T) {
 				req: reconcile.Request{NamespacedName: types.NamespacedName{Name: "limited"}},
 			},
 			want: want{
-				res: reconcile.Result{Requeue: true},
+				res: reconcile.Result{Requeue: true}, //nolint:staticcheck // TODO: Requeue is deprecated. Migrate to RequeueAfter once we've decided how to replace its rate limited backoff.
 				err: nil,
 			},
 		},
