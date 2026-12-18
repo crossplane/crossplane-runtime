@@ -44,15 +44,13 @@ func TestTransformStripCRDSchema(t *testing.T) {
 			reason: "Should strip OpenAPI schemas, ManagedFields, and last-applied-configuration annotation",
 			args: args{
 				obj: &apiextensionsv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "testresources.example.com",
-						Annotations: map[string]string{
-							"kubectl.kubernetes.io/last-applied-configuration": `{"very":"large","json":"blob"}`,
-							"other-annotation": "keep-me",
-						},
-						ManagedFields: []metav1.ManagedFieldsEntry{
-							{Manager: "kubectl", Operation: metav1.ManagedFieldsOperationApply},
-						},
+					Name: "testresources.example.com",
+					Annotations: map[string]string{
+						"kubectl.kubernetes.io/last-applied-configuration": `{"very":"large","json":"blob"}`,
+						"other-annotation": "keep-me",
+					},
+					ManagedFields: []metav1.ManagedFieldsEntry{
+						{Manager: "kubectl", Operation: metav1.ManagedFieldsOperationApply},
 					},
 					Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 						Group: "example.com",
@@ -84,11 +82,9 @@ func TestTransformStripCRDSchema(t *testing.T) {
 			},
 			want: want{
 				obj: &apiextensionsv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "testresources.example.com",
-						Annotations: map[string]string{
-							"other-annotation": "keep-me",
-						},
+					Name: "testresources.example.com",
+					Annotations: map[string]string{
+						"other-annotation": "keep-me",
 					},
 					Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 						Group: "example.com",
@@ -174,9 +170,7 @@ func TestTransformStripCRDSchema(t *testing.T) {
 			reason: "Should handle CRD with nil annotations map without panicking",
 			args: args{
 				obj: &apiextensionsv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test.example.com",
-					},
+					Name: "test.example.com",
 					Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 						Group: "example.com",
 						Names: apiextensionsv1.CustomResourceDefinitionNames{Kind: "TestResource"},
@@ -185,9 +179,7 @@ func TestTransformStripCRDSchema(t *testing.T) {
 			},
 			want: want{
 				obj: &apiextensionsv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test.example.com",
-					},
+					Name: "test.example.com",
 					Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 						Group: "example.com",
 						Names: apiextensionsv1.CustomResourceDefinitionNames{Kind: "TestResource"},
@@ -199,10 +191,8 @@ func TestTransformStripCRDSchema(t *testing.T) {
 			reason: "Should leave other annotations intact when last-applied-configuration is absent",
 			args: args{
 				obj: &apiextensionsv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Annotations: map[string]string{
-							"custom-annotation": "value",
-						},
+					Annotations: map[string]string{
+						"custom-annotation": "value",
 					},
 					Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 						Group: "example.com",
@@ -212,10 +202,8 @@ func TestTransformStripCRDSchema(t *testing.T) {
 			},
 			want: want{
 				obj: &apiextensionsv1.CustomResourceDefinition{
-					ObjectMeta: metav1.ObjectMeta{
-						Annotations: map[string]string{
-							"custom-annotation": "value",
-						},
+					Annotations: map[string]string{
+						"custom-annotation": "value",
 					},
 					Spec: apiextensionsv1.CustomResourceDefinitionSpec{
 						Group: "example.com",
