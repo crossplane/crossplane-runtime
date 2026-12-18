@@ -146,8 +146,8 @@ schema = 3
     hash = 'sha256-K2gE3Z7PPJU+EWcgAXxn/RlOtBVDJZXkruZOt58JllQ='
 
   [mod.'github.com/crossplane/crossplane/apis/v2']
-    version = 'v2.5.0-rc.0.0.20261029180807-76a72bee8a19'
-    hash = 'sha256-xn7Q74+9UB94RI9JPEqMFAiBgDfJK4jwpji4JHeIzPI='
+    version = 'v2.5.0'
+    hash = 'sha256-o+KybLSxfr7bsOTxOov0wgTsKLMjuUFsYXU8t2K3Kfc='
 
   [mod.'github.com/cyberphone/json-canonicalization']
     version = 'v0.0.0-20241213102144-19d51d7fe467'
@@ -510,8 +510,8 @@ schema = 3
     hash = 'sha256-1BKin1NpY1kFawnHkY0FxQ152aeB82RRKIDWJLctZB4='
 
   [mod.'github.com/spf13/afero']
-    version = 'v1.15.0'
-    hash = 'sha256-LhcezbOqfuBzacytbqck0hNUxi6NbWNhifUc5/9uHQ8='
+    version = 'v1.16.1'
+    hash = 'sha256-dOrweKVAL4lJNL1fZQBWo2SSA/35/IyIZ2fJk/WW2rg='
 
   [mod.'github.com/spf13/cobra']
     version = 'v1.10.2'
@@ -642,8 +642,8 @@ schema = 3
     hash = 'sha256-qBJJ3Go2HqyEE+jp6FMafhXbMBbA/PIXvbdROnLPAYA='
 
   [mod.'google.golang.org/grpc']
-    version = 'v1.85.0'
-    hash = 'sha256-sxkCMSO1ZctKJ2W4vmNJtchvqRzO4dJergLqmP0SbA8='
+    version = 'v1.86.0'
+    hash = 'sha256-HO2vyiTYgs6TZLMZDzgAtXvvpuWMnZ7POYnV+1A8neo='
 
   [mod.'google.golang.org/protobuf']
     version = 'v1.36.12'
@@ -698,8 +698,8 @@ schema = 3
     hash = 'sha256-oxvZoQ4Z/v/OYbkllb6pTJTRW18PCuBg6WxE5o6L3Jc='
 
   [mod.'sigs.k8s.io/controller-runtime']
-    version = 'v0.25.2'
-    hash = 'sha256-k44S1i8QZTTqd1vkhFPKCSAu7jnr/5vHytUnsz3fBKA='
+    version = 'v0.25.3'
+    hash = 'sha256-NvgYD3xHnAkctVEbow9MgYzloTW7Z8Sx1ZbCtW5m1b4='
 
   [mod.'sigs.k8s.io/controller-tools']
     version = 'v0.23.0'
