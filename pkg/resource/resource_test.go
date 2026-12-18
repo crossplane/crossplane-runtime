@@ -73,28 +73,24 @@ func TestLocalConnectionSecretFor(t *testing.T) {
 		"Success": {
 			args: args{
 				o: &fake.MockLocalConnectionSecretOwner{
-					ObjectMeta: metav1.ObjectMeta{
-						Namespace: namespace,
-						Name:      name,
-						UID:       uid,
-					},
-					Ref: &xpv2.LocalSecretReference{Name: secretName},
+					Namespace: namespace,
+					Name:      name,
+					UID:       uid,
+					Ref:       &xpv2.LocalSecretReference{Name: secretName},
 				},
 				kind: MockOwnerGVK,
 			},
 			want: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Namespace: namespace,
-					Name:      secretName,
-					OwnerReferences: []metav1.OwnerReference{{
-						APIVersion:         MockOwnerGVK.GroupVersion().String(),
-						Kind:               MockOwnerGVK.Kind,
-						Name:               name,
-						UID:                uid,
-						Controller:         &controller,
-						BlockOwnerDeletion: &controller,
-					}},
-				},
+				Namespace: namespace,
+				Name:      secretName,
+				OwnerReferences: []metav1.OwnerReference{{
+					APIVersion:         MockOwnerGVK.GroupVersion().String(),
+					Kind:               MockOwnerGVK.Kind,
+					Name:               name,
+					UID:                uid,
+					Controller:         &controller,
+					BlockOwnerDeletion: &controller,
+				}},
 				Type: SecretTypeConnection,
 				Data: map[string][]byte{},
 			},
@@ -127,28 +123,24 @@ func TestConnectionSecretFor(t *testing.T) {
 		"Success": {
 			args: args{
 				o: &fake.MockConnectionSecretOwner{
-					ObjectMeta: metav1.ObjectMeta{
-						Namespace: namespace,
-						Name:      name,
-						UID:       uid,
-					},
-					WriterTo: &xpv2.SecretReference{Namespace: namespace, Name: secretName},
+					Namespace: namespace,
+					Name:      name,
+					UID:       uid,
+					WriterTo:  &xpv2.SecretReference{Namespace: namespace, Name: secretName},
 				},
 				kind: MockOwnerGVK,
 			},
 			want: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Namespace: namespace,
-					Name:      secretName,
-					OwnerReferences: []metav1.OwnerReference{{
-						APIVersion:         MockOwnerGVK.GroupVersion().String(),
-						Kind:               MockOwnerGVK.Kind,
-						Name:               name,
-						UID:                uid,
-						Controller:         &controller,
-						BlockOwnerDeletion: &controller,
-					}},
-				},
+				Namespace: namespace,
+				Name:      secretName,
+				OwnerReferences: []metav1.OwnerReference{{
+					APIVersion:         MockOwnerGVK.GroupVersion().String(),
+					Kind:               MockOwnerGVK.Kind,
+					Name:               name,
+					UID:                uid,
+					Controller:         &controller,
+					BlockOwnerDeletion: &controller,
+				}},
 				Type: SecretTypeConnection,
 				Data: map[string][]byte{},
 			},
@@ -469,20 +461,20 @@ func TestMustBeControllableBy(t *testing.T) {
 			reason: "A current object that is already controlled by the supplied UID is controllable",
 			u:      uid,
 			args: args{
-				current: &object{ObjectMeta: metav1.ObjectMeta{OwnerReferences: []metav1.OwnerReference{{
+				current: &object{OwnerReferences: []metav1.OwnerReference{{
 					UID:        uid,
 					Controller: &controller,
-				}}}},
+				}}},
 			},
 		},
 		"ControlledBySomeoneElse": {
 			reason: "A current object that is already controlled by a different UID is not controllable",
 			u:      uid,
 			args: args{
-				current: &object{ObjectMeta: metav1.ObjectMeta{OwnerReferences: []metav1.OwnerReference{{
+				current: &object{OwnerReferences: []metav1.OwnerReference{{
 					UID:        types.UID("some-other-uid"),
 					Controller: &controller,
-				}}}},
+				}}},
 			},
 			want: notControllableError{errors.Errorf("existing object is not controlled by UID %q", uid)},
 		},
@@ -528,10 +520,10 @@ func TestConnectionSecretMustBeControllableBy(t *testing.T) {
 			u:      uid,
 			args: args{
 				current: &corev1.Secret{
-					ObjectMeta: metav1.ObjectMeta{OwnerReferences: []metav1.OwnerReference{{
+					OwnerReferences: []metav1.OwnerReference{{
 						UID:        uid,
 						Controller: &controller,
-					}}},
+					}},
 					Type: corev1.SecretTypeOpaque,
 				},
 			},
@@ -541,10 +533,10 @@ func TestConnectionSecretMustBeControllableBy(t *testing.T) {
 			u:      uid,
 			args: args{
 				current: &corev1.Secret{
-					ObjectMeta: metav1.ObjectMeta{OwnerReferences: []metav1.OwnerReference{{
+					OwnerReferences: []metav1.OwnerReference{{
 						UID:        types.UID("some-other-uid"),
 						Controller: &controller,
-					}}},
+					}},
 					Type: SecretTypeConnection,
 				},
 			},
@@ -622,9 +614,7 @@ func TestGetExternalTags(t *testing.T) {
 	}{
 		"SuccessfulWithTypedProviderConfig": {
 			o: &fake.ModernManaged{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: name,
-				},
+				Name: name,
 				TypedProviderConfigReferencer: fake.TypedProviderConfigReferencer{
 					Ref: &xpv2.ProviderConfigReference{Name: provName, Kind: "ProviderConfig"},
 				},
@@ -638,10 +628,8 @@ func TestGetExternalTags(t *testing.T) {
 		},
 		"SuccessfulWithNamespacedObject": {
 			o: &fake.ModernManaged{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      name,
-					Namespace: namespace,
-				},
+				Name:      name,
+				Namespace: namespace,
 				TypedProviderConfigReferencer: fake.TypedProviderConfigReferencer{
 					Ref: &xpv2.ProviderConfigReference{Name: provName, Kind: "ProviderConfig"},
 				},
@@ -656,9 +644,7 @@ func TestGetExternalTags(t *testing.T) {
 		},
 		"SuccessfulWithLegacyProviderConfig": {
 			o: &fake.LegacyManaged{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: name,
-				},
+				Name:                           name,
 				LegacyProviderConfigReferencer: fake.LegacyProviderConfigReferencer{Ref: &xpv2.Reference{Name: provName}},
 			},
 			want: map[string]string{
@@ -669,9 +655,7 @@ func TestGetExternalTags(t *testing.T) {
 		},
 		"NotLegacyOrModernManaged": {
 			o: &fake.Managed{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: name,
-				},
+				Name: name,
 			},
 			want: map[string]string{
 				ExternalResourceTagKeyKind: strings.ToLower((&fake.Managed{}).GetObjectKind().GroupVersionKind().GroupKind().String()),
@@ -890,23 +874,17 @@ func TestUpdate(t *testing.T) {
 					c.StringData = d.StringData
 				},
 				current: &corev1.Secret{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "current",
-					},
+					Name: "current",
 				},
 				desired: &corev1.Secret{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "desired",
-					},
+					Name: "desired",
 					StringData: map[string]string{
 						"key": "value",
 					},
 				},
 			},
 			want: &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: "current",
-				},
+				Name: "current",
 				StringData: map[string]string{
 					"key": "value",
 				},

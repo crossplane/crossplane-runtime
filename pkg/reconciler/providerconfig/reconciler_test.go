@@ -193,12 +193,10 @@ func TestReconciler(t *testing.T) {
 							l := obj.(*ProviderConfigUsageList)
 							l.Items = []resource.ProviderConfigUsage{
 								&fake.ProviderConfigUsage{
-									ObjectMeta: metav1.ObjectMeta{
-										OwnerReferences: []metav1.OwnerReference{{
-											UID:        uid,
-											Controller: &ctrl,
-										}},
-									},
+									OwnerReferences: []metav1.OwnerReference{{
+										UID:        uid,
+										Controller: &ctrl,
+									}},
 								},
 							}
 
@@ -439,18 +437,16 @@ func TestReapOrphanedProviderConfigUsage(t *testing.T) {
 	reaped := false
 
 	pcu := &fake.ProviderConfigUsage{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:              "pcu",
-			DeletionTimestamp: &now,
-			Finalizers:        []string{resource.ProviderConfigUsageFinalizer},
-			OwnerReferences: []metav1.OwnerReference{{
-				APIVersion: "example.org/v1",
-				Kind:       "Thing",
-				Name:       "thing",
-				UID:        uid,
-				Controller: &ctrl,
-			}},
-		},
+		Name:              "pcu",
+		DeletionTimestamp: &now,
+		Finalizers:        []string{resource.ProviderConfigUsageFinalizer},
+		OwnerReferences: []metav1.OwnerReference{{
+			APIVersion: "example.org/v1",
+			Kind:       "Thing",
+			Name:       "thing",
+			UID:        uid,
+			Controller: &ctrl,
+		}},
 	}
 
 	c := &test.MockClient{
@@ -486,7 +482,7 @@ func TestReapOrphanedProviderConfigUsage(t *testing.T) {
 		UsageList: fake.GVK(&ProviderConfigUsageList{}),
 	})
 
-	if _, err := r.Reconcile(context.Background(), reconcile.Request{NamespacedName: types.NamespacedName{Name: "pc"}}); err != nil {
+	if _, err := r.Reconcile(context.Background(), reconcile.Request{Name: "pc"}); err != nil {
 		t.Fatalf("Reconcile(...): unexpected error: %v", err)
 	}
 	if !reaped {
@@ -503,10 +499,8 @@ func TestReapProviderConfigUsageWithoutController(t *testing.T) {
 	deleted := false
 
 	pcu := &fake.ProviderConfigUsage{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:       "pcu",
-			Finalizers: []string{resource.ProviderConfigUsageFinalizer},
-		},
+		Name:       "pcu",
+		Finalizers: []string{resource.ProviderConfigUsageFinalizer},
 	}
 
 	c := &test.MockClient{
@@ -544,7 +538,7 @@ func TestReapProviderConfigUsageWithoutController(t *testing.T) {
 		UsageList: fake.GVK(&ProviderConfigUsageList{}),
 	})
 
-	if _, err := r.Reconcile(context.Background(), reconcile.Request{NamespacedName: types.NamespacedName{Name: "pc"}}); err != nil {
+	if _, err := r.Reconcile(context.Background(), reconcile.Request{Name: "pc"}); err != nil {
 		t.Fatalf("Reconcile(...): unexpected error: %v", err)
 	}
 
@@ -605,18 +599,16 @@ func TestReapProviderConfigUsageWhoseOwnerFinishedTeardown(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			reaped := false
 			pcu := &fake.ProviderConfigUsage{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:              "pcu",
-					DeletionTimestamp: &now,
-					Finalizers:        []string{resource.ProviderConfigUsageFinalizer},
-					OwnerReferences: []metav1.OwnerReference{{
-						APIVersion: "example.org/v1",
-						Kind:       "Thing",
-						Name:       "thing",
-						UID:        uid,
-						Controller: &ctrl,
-					}},
-				},
+				Name:              "pcu",
+				DeletionTimestamp: &now,
+				Finalizers:        []string{resource.ProviderConfigUsageFinalizer},
+				OwnerReferences: []metav1.OwnerReference{{
+					APIVersion: "example.org/v1",
+					Kind:       "Thing",
+					Name:       "thing",
+					UID:        uid,
+					Controller: &ctrl,
+				}},
 			}
 
 			c := &test.MockClient{
@@ -658,7 +650,7 @@ func TestReapProviderConfigUsageWhoseOwnerFinishedTeardown(t *testing.T) {
 				UsageList: fake.GVK(&ProviderConfigUsageList{}),
 			})
 
-			got, err := r.Reconcile(context.Background(), reconcile.Request{NamespacedName: types.NamespacedName{Name: "pc"}})
+			got, err := r.Reconcile(context.Background(), reconcile.Request{Name: "pc"})
 			if err != nil {
 				t.Fatalf("%s\nReconcile(...): unexpected error: %v", tc.reason, err)
 			}
@@ -686,18 +678,16 @@ func terminatingUsage(name, owner string, uid types.UID, deleted *metav1.Time) *
 	ctrl := true
 
 	return &fake.ProviderConfigUsage{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:              name,
-			DeletionTimestamp: deleted,
-			Finalizers:        []string{resource.ProviderConfigUsageFinalizer},
-			OwnerReferences: []metav1.OwnerReference{{
-				APIVersion: "example.org/v1",
-				Kind:       "Thing",
-				Name:       owner,
-				UID:        uid,
-				Controller: &ctrl,
-			}},
-		},
+		Name:              name,
+		DeletionTimestamp: deleted,
+		Finalizers:        []string{resource.ProviderConfigUsageFinalizer},
+		OwnerReferences: []metav1.OwnerReference{{
+			APIVersion: "example.org/v1",
+			Kind:       "Thing",
+			Name:       owner,
+			UID:        uid,
+			Controller: &ctrl,
+		}},
 	}
 }
 
@@ -747,7 +737,7 @@ func TestReapUsageWhileProviderConfigLives(t *testing.T) {
 		UsageList: fake.GVK(&ProviderConfigUsageList{}),
 	})
 
-	got, err := r.Reconcile(context.Background(), reconcile.Request{NamespacedName: types.NamespacedName{Name: "pc"}})
+	got, err := r.Reconcile(context.Background(), reconcile.Request{Name: "pc"})
 	if err != nil {
 		t.Fatalf("Reconcile(...): unexpected error: %v", err)
 	}
@@ -818,7 +808,7 @@ func TestBlockDeletionWhenUsageOwnerIsUnreadable(t *testing.T) {
 		UsageList: fake.GVK(&ProviderConfigUsageList{}),
 	}, WithRecorder(rec))
 
-	got, err := r.Reconcile(context.Background(), reconcile.Request{NamespacedName: types.NamespacedName{Name: "pc"}})
+	got, err := r.Reconcile(context.Background(), reconcile.Request{Name: "pc"})
 	if err != nil {
 		t.Fatalf("Reconcile(...): unexpected error: %v", err)
 	}
@@ -899,7 +889,7 @@ func TestAccountForUsagesWhenOneOwnerIsUnreadable(t *testing.T) {
 		UsageList: fake.GVK(&ProviderConfigUsageList{}),
 	})
 
-	got, err := r.Reconcile(context.Background(), reconcile.Request{NamespacedName: types.NamespacedName{Name: "pc"}})
+	got, err := r.Reconcile(context.Background(), reconcile.Request{Name: "pc"})
 	if err != nil {
 		t.Fatalf("Reconcile(...): unexpected error: %v", err)
 	}

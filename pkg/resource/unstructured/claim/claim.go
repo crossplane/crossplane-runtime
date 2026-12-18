@@ -49,7 +49,7 @@ func WithConditions(c ...xpv2.Condition) Option {
 
 // New returns a new unstructured composite resource claim.
 func New(opts ...Option) *Unstructured {
-	c := &Unstructured{Unstructured: unstructured.Unstructured{Object: make(map[string]any)}}
+	c := &Unstructured{Object: make(map[string]any)}
 	for _, f := range opts {
 		f(c)
 	}

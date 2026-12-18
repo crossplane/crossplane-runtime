@@ -21,9 +21,7 @@ import (
 
 	xpv2 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -58,7 +56,7 @@ func TestAddProviderConfig(t *testing.T) {
 				},
 			},
 			queue: addFn(func(got any) {
-				want := reconcile.Request{NamespacedName: types.NamespacedName{Name: name}}
+				want := reconcile.Request{Name: name}
 				if diff := cmp.Diff(want, got); diff != "" {
 					t.Errorf("-want, +got:\n%s", diff)
 				}
@@ -67,16 +65,14 @@ func TestAddProviderConfig(t *testing.T) {
 		"IsTypedProviderConfigReferencer": {
 			handler: &EnqueueRequestForProviderConfig{},
 			obj: &fake.ProviderConfigUsage{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "some-pcu",
-					Namespace: "foo",
-				},
+				Name:      "some-pcu",
+				Namespace: "foo",
 				RequiredTypedProviderConfigReferencer: fake.RequiredTypedProviderConfigReferencer{
 					Ref: xpv2.ProviderConfigReference{Name: name, Kind: "ProviderConfig"},
 				},
 			},
 			queue: addFn(func(got any) {
-				want := reconcile.Request{NamespacedName: types.NamespacedName{Name: name, Namespace: "foo"}}
+				want := reconcile.Request{Name: name, Namespace: "foo"}
 				if diff := cmp.Diff(want, got); diff != "" {
 					t.Errorf("-want, +got:\n%s", diff)
 				}
@@ -85,16 +81,14 @@ func TestAddProviderConfig(t *testing.T) {
 		"ClusterScopedProviderConfigOmitsNamespace": {
 			handler: &EnqueueRequestForProviderConfig{Kind: "ClusterProviderConfig"},
 			obj: &fake.ProviderConfigUsage{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "some-pcu",
-					Namespace: "foo",
-				},
+				Name:      "some-pcu",
+				Namespace: "foo",
 				RequiredTypedProviderConfigReferencer: fake.RequiredTypedProviderConfigReferencer{
 					Ref: xpv2.ProviderConfigReference{Name: name, Kind: "ClusterProviderConfig"},
 				},
 			},
 			queue: addFn(func(got any) {
-				want := reconcile.Request{NamespacedName: types.NamespacedName{Name: name}}
+				want := reconcile.Request{Name: name}
 				if diff := cmp.Diff(want, got); diff != "" {
 					t.Errorf("-want, +got:\n%s", diff)
 				}
@@ -103,16 +97,14 @@ func TestAddProviderConfig(t *testing.T) {
 		"KindFilterMatchesKind": {
 			handler: &EnqueueRequestForProviderConfig{Kind: "ProviderConfig"},
 			obj: &fake.ProviderConfigUsage{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "some-pcu",
-					Namespace: "bar",
-				},
+				Name:      "some-pcu",
+				Namespace: "bar",
 				RequiredTypedProviderConfigReferencer: fake.RequiredTypedProviderConfigReferencer{
 					Ref: xpv2.ProviderConfigReference{Name: name, Kind: "ProviderConfig"},
 				},
 			},
 			queue: addFn(func(got any) {
-				want := reconcile.Request{NamespacedName: types.NamespacedName{Name: name, Namespace: "bar"}}
+				want := reconcile.Request{Name: name, Namespace: "bar"}
 				if diff := cmp.Diff(want, got); diff != "" {
 					t.Errorf("-want, +got:\n%s", diff)
 				}
@@ -121,10 +113,8 @@ func TestAddProviderConfig(t *testing.T) {
 		"KindFilterSkipsNonMatchingKind": {
 			handler: &EnqueueRequestForProviderConfig{Kind: "ProviderConfig"},
 			obj: &fake.ProviderConfigUsage{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "some-pcu",
-					Namespace: "bar",
-				},
+				Name:      "some-pcu",
+				Namespace: "bar",
 				RequiredTypedProviderConfigReferencer: fake.RequiredTypedProviderConfigReferencer{
 					Ref: xpv2.ProviderConfigReference{Name: name, Kind: "OtherProviderConfig"},
 				},
@@ -134,16 +124,14 @@ func TestAddProviderConfig(t *testing.T) {
 		"EmptyRefKindDefaultsToProviderConfig": {
 			handler: &EnqueueRequestForProviderConfig{Kind: "ProviderConfig"},
 			obj: &fake.ProviderConfigUsage{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "some-pcu",
-					Namespace: "baz",
-				},
+				Name:      "some-pcu",
+				Namespace: "baz",
 				RequiredTypedProviderConfigReferencer: fake.RequiredTypedProviderConfigReferencer{
 					Ref: xpv2.ProviderConfigReference{Name: name, Kind: ""},
 				},
 			},
 			queue: addFn(func(got any) {
-				want := reconcile.Request{NamespacedName: types.NamespacedName{Name: name, Namespace: "baz"}}
+				want := reconcile.Request{Name: name, Namespace: "baz"}
 				if diff := cmp.Diff(want, got); diff != "" {
 					t.Errorf("-want, +got:\n%s", diff)
 				}

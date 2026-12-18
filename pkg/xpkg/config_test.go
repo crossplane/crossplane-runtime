@@ -7,7 +7,6 @@ import (
 	"github.com/crossplane/crossplane/apis/v2/pkg/v1beta1"
 	"github.com/google/go-cmp/cmp"
 	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/errors"
@@ -59,9 +58,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 						*list.(*v1beta1.ImageConfigList) = v1beta1.ImageConfigList{
 							Items: []v1beta1.ImageConfig{
 								{
-									ObjectMeta: metav1.ObjectMeta{
-										Name: "registry1",
-									},
+									Name: "registry1",
 									Spec: v1beta1.ImageConfigSpec{
 										MatchImages: []v1beta1.ImageMatch{
 											{Prefix: "registry1.com/acme-co"},
@@ -81,9 +78,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 			},
 			want: want{
 				config: &v1beta1.ImageConfig{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "registry1",
-					},
+					Name: "registry1",
 					Spec: v1beta1.ImageConfigSpec{
 						MatchImages: []v1beta1.ImageMatch{
 							{Prefix: "registry1.com/acme-co"},
@@ -108,9 +103,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 						*list.(*v1beta1.ImageConfigList) = v1beta1.ImageConfigList{
 							Items: []v1beta1.ImageConfig{
 								{
-									ObjectMeta: metav1.ObjectMeta{
-										Name: "registry1",
-									},
+									Name: "registry1",
 									Spec: v1beta1.ImageConfigSpec{
 										MatchImages: []v1beta1.ImageMatch{
 											{Prefix: "registry1.com/some-other"},
@@ -131,9 +124,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 			},
 			want: want{
 				config: &v1beta1.ImageConfig{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "registry1",
-					},
+					Name: "registry1",
 					Spec: v1beta1.ImageConfigSpec{
 						MatchImages: []v1beta1.ImageMatch{
 							{Prefix: "registry1.com/some-other"},
@@ -159,9 +150,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 						*list.(*v1beta1.ImageConfigList) = v1beta1.ImageConfigList{
 							Items: []v1beta1.ImageConfig{
 								{
-									ObjectMeta: metav1.ObjectMeta{
-										Name: "registry2",
-									},
+									Name: "registry2",
 									Spec: v1beta1.ImageConfigSpec{
 										MatchImages: []v1beta1.ImageMatch{
 											{Prefix: "registry2.com/acme-co"},
@@ -174,9 +163,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 									},
 								},
 								{
-									ObjectMeta: metav1.ObjectMeta{
-										Name: "registry1",
-									},
+									Name: "registry1",
 									Spec: v1beta1.ImageConfigSpec{
 										MatchImages: []v1beta1.ImageMatch{
 											{Prefix: "registry1.com/acme-co"},
@@ -196,9 +183,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 			},
 			want: want{
 				config: &v1beta1.ImageConfig{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "registry1",
-					},
+					Name: "registry1",
 					Spec: v1beta1.ImageConfigSpec{
 						MatchImages: []v1beta1.ImageMatch{
 							{Prefix: "registry1.com/acme-co"},
@@ -223,9 +208,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 						*list.(*v1beta1.ImageConfigList) = v1beta1.ImageConfigList{
 							Items: []v1beta1.ImageConfig{
 								{
-									ObjectMeta: metav1.ObjectMeta{
-										Name: "registry2",
-									},
+									Name: "registry2",
 									Spec: v1beta1.ImageConfigSpec{
 										MatchImages: []v1beta1.ImageMatch{
 											{Prefix: "registry2.com/some-other"},
@@ -239,9 +222,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 									},
 								},
 								{
-									ObjectMeta: metav1.ObjectMeta{
-										Name: "registry1",
-									},
+									Name: "registry1",
 									Spec: v1beta1.ImageConfigSpec{
 										MatchImages: []v1beta1.ImageMatch{
 											{Prefix: "registry1.com/some-other"},
@@ -262,9 +243,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 			},
 			want: want{
 				config: &v1beta1.ImageConfig{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "registry1",
-					},
+					Name: "registry1",
 					Spec: v1beta1.ImageConfigSpec{
 						MatchImages: []v1beta1.ImageMatch{
 							{Prefix: "registry1.com/some-other"},
@@ -290,9 +269,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 						*list.(*v1beta1.ImageConfigList) = v1beta1.ImageConfigList{
 							Items: []v1beta1.ImageConfig{
 								{
-									ObjectMeta: metav1.ObjectMeta{
-										Name: "registry1-base",
-									},
+									Name: "registry1-base",
 									Spec: v1beta1.ImageConfigSpec{
 										MatchImages: []v1beta1.ImageMatch{
 											{Prefix: "registry1.com"},
@@ -305,9 +282,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 									},
 								},
 								{
-									ObjectMeta: metav1.ObjectMeta{
-										Name: "registry1-with-org",
-									},
+									Name: "registry1-with-org",
 									Spec: v1beta1.ImageConfigSpec{
 										MatchImages: []v1beta1.ImageMatch{
 											{Prefix: "registry1.com/some-other"},
@@ -321,9 +296,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 									},
 								},
 								{
-									ObjectMeta: metav1.ObjectMeta{
-										Name: "registry1-full-image-ref",
-									},
+									Name: "registry1-full-image-ref",
 									Spec: v1beta1.ImageConfigSpec{
 										MatchImages: []v1beta1.ImageMatch{
 											{Prefix: "registry1.com/some-other"},
@@ -344,9 +317,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 			},
 			want: want{
 				config: &v1beta1.ImageConfig{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "registry1-full-image-ref",
-					},
+					Name: "registry1-full-image-ref",
 					Spec: v1beta1.ImageConfigSpec{
 						MatchImages: []v1beta1.ImageMatch{
 							{Prefix: "registry1.com/some-other"},
@@ -372,9 +343,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 						*list.(*v1beta1.ImageConfigList) = v1beta1.ImageConfigList{
 							Items: []v1beta1.ImageConfig{
 								{
-									ObjectMeta: metav1.ObjectMeta{
-										Name: "registry1-no-pull-secret",
-									},
+									Name: "registry1-no-pull-secret",
 									Spec: v1beta1.ImageConfigSpec{
 										MatchImages: []v1beta1.ImageMatch{
 											// Best match but invalid, no pull secret defined
@@ -383,9 +352,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 									},
 								},
 								{
-									ObjectMeta: metav1.ObjectMeta{
-										Name: "registry1",
-									},
+									Name: "registry1",
 									Spec: v1beta1.ImageConfigSpec{
 										MatchImages: []v1beta1.ImageMatch{
 											{Prefix: "registry1.com"},
@@ -405,9 +372,7 @@ func TestImageConfigStoreBestMatch(t *testing.T) {
 			},
 			want: want{
 				config: &v1beta1.ImageConfig{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "registry1",
-					},
+					Name: "registry1",
 					Spec: v1beta1.ImageConfigSpec{
 						MatchImages: []v1beta1.ImageMatch{
 							{Prefix: "registry1.com"},

@@ -47,11 +47,9 @@ func TestWithGroupVersionKind(t *testing.T) {
 		"New": {
 			gvk: gvk,
 			want: &Unstructured{
-				Unstructured: unstructured.Unstructured{
-					Object: map[string]any{
-						"apiVersion": "g/v1",
-						"kind":       "k",
-					},
+				Object: map[string]any{
+					"apiVersion": "g/v1",
+					"kind":       "k",
 				},
 			},
 		},

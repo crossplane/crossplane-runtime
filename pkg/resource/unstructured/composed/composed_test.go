@@ -42,14 +42,12 @@ func TestFromReference(t *testing.T) {
 		"New": {
 			ref: ref,
 			want: &Unstructured{
-				Unstructured: unstructured.Unstructured{
-					Object: map[string]any{
-						"apiVersion": "a/v1",
-						"kind":       "k",
-						"metadata": map[string]any{
-							"name":      "name",
-							"namespace": "ns",
-						},
+				Object: map[string]any{
+					"apiVersion": "a/v1",
+					"kind":       "k",
+					"metadata": map[string]any{
+						"name":      "name",
+						"namespace": "ns",
 					},
 				},
 			},

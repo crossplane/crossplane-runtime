@@ -54,11 +54,9 @@ func TestReferenceTo(t *testing.T) {
 		"WithTypeMeta": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Namespace: namespace,
-						Name:      name,
-						UID:       uid,
-					},
+					Namespace: namespace,
+					Name:      name,
+					UID:       uid,
 				},
 				of: schema.GroupVersionKind{
 					Group:   group,
@@ -99,11 +97,9 @@ func TestTypedReferenceTo(t *testing.T) {
 		"WithTypeMeta": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Namespace: namespace,
-						Name:      name,
-						UID:       uid,
-					},
+					Namespace: namespace,
+					Name:      name,
+					UID:       uid,
 				},
 				of: schema.GroupVersionKind{
 					Group:   group,
@@ -216,45 +212,33 @@ func TestHaveSameController(t *testing.T) {
 	}{
 		"SameController": {
 			a: &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					OwnerReferences: []metav1.OwnerReference{controllerA},
-				},
+				OwnerReferences: []metav1.OwnerReference{controllerA},
 			},
 			b: &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					OwnerReferences: []metav1.OwnerReference{controllerA},
-				},
+				OwnerReferences: []metav1.OwnerReference{controllerA},
 			},
 			want: true,
 		},
 		"AHasNoController": {
 			a: &corev1.Pod{},
 			b: &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					OwnerReferences: []metav1.OwnerReference{controllerB},
-				},
+				OwnerReferences: []metav1.OwnerReference{controllerB},
 			},
 			want: false,
 		},
 		"BHasNoController": {
 			a: &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					OwnerReferences: []metav1.OwnerReference{controllerA},
-				},
+				OwnerReferences: []metav1.OwnerReference{controllerA},
 			},
 			b:    &corev1.Pod{},
 			want: false,
 		},
 		"ControllersDiffer": {
 			a: &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					OwnerReferences: []metav1.OwnerReference{controllerA},
-				},
+				OwnerReferences: []metav1.OwnerReference{controllerA},
 			},
 			b: &corev1.Pod{
-				ObjectMeta: metav1.ObjectMeta{
-					OwnerReferences: []metav1.OwnerReference{controllerB},
-				},
+				OwnerReferences: []metav1.OwnerReference{controllerB},
 			},
 			want: false,
 		},
@@ -315,9 +299,7 @@ func TestAddOwnerReference(t *testing.T) {
 		"UpdateExistingOwner": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						OwnerReferences: []metav1.OwnerReference{ctrlr},
-					},
+					OwnerReferences: []metav1.OwnerReference{ctrlr},
 				},
 				r: owner,
 			},
@@ -326,9 +308,7 @@ func TestAddOwnerReference(t *testing.T) {
 		"OwnedByAnotherObject": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						OwnerReferences: []metav1.OwnerReference{other},
-					},
+					OwnerReferences: []metav1.OwnerReference{other},
 				},
 				r: owner,
 			},
@@ -385,9 +365,7 @@ func TestAddControllerReference(t *testing.T) {
 		"UpdateExistingOwner": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						OwnerReferences: []metav1.OwnerReference{ctrlr},
-					},
+					OwnerReferences: []metav1.OwnerReference{ctrlr},
 				},
 				r: owner,
 			},
@@ -398,9 +376,7 @@ func TestAddControllerReference(t *testing.T) {
 		"OwnedByAnotherObject": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						OwnerReferences: []metav1.OwnerReference{other},
-					},
+					OwnerReferences: []metav1.OwnerReference{other},
 				},
 				r: owner,
 			},
@@ -411,10 +387,8 @@ func TestAddControllerReference(t *testing.T) {
 		"ControlledByAnotherObject": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:            name,
-						OwnerReferences: []metav1.OwnerReference{otrlr},
-					},
+					Name:            name,
+					OwnerReferences: []metav1.OwnerReference{otrlr},
 				},
 				r: owner,
 			},
@@ -463,9 +437,7 @@ func TestAddFinalizer(t *testing.T) {
 		"FinalizerAlreadyExists": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Finalizers: []string{finalizer},
-					},
+					Finalizers: []string{finalizer},
 				},
 				finalizer: finalizer,
 			},
@@ -474,9 +446,7 @@ func TestAddFinalizer(t *testing.T) {
 		"AnotherFinalizerExists": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Finalizers: []string{funalizer},
-					},
+					Finalizers: []string{funalizer},
 				},
 				finalizer: finalizer,
 			},
@@ -519,9 +489,7 @@ func TestRemoveFinalizer(t *testing.T) {
 		"FinalizerExists": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Finalizers: []string{finalizer},
-					},
+					Finalizers: []string{finalizer},
 				},
 				finalizer: finalizer,
 			},
@@ -530,9 +498,7 @@ func TestRemoveFinalizer(t *testing.T) {
 		"AnotherFinalizerExists": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Finalizers: []string{finalizer, funalizer},
-					},
+					Finalizers: []string{finalizer, funalizer},
 				},
 				finalizer: finalizer,
 			},
@@ -575,9 +541,7 @@ func TestFinalizerExists(t *testing.T) {
 		"FinalizerExists": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Finalizers: []string{finalizer},
-					},
+					Finalizers: []string{finalizer},
 				},
 				finalizer: finalizer,
 			},
@@ -586,9 +550,7 @@ func TestFinalizerExists(t *testing.T) {
 		"AnotherFinalizerExists": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Finalizers: []string{funalizer},
-					},
+					Finalizers: []string{funalizer},
 				},
 				finalizer: finalizer,
 			},
@@ -622,20 +584,20 @@ func TestNonGCFinalizers(t *testing.T) {
 		},
 		"OnlyGCFinalizers": {
 			reason: "The foregroundDeletion and orphan finalizers must both be excluded.",
-			args: args{o: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Finalizers: []string{
+			args: args{o: &corev1.Pod{Finalizers: []string{
 				metav1.FinalizerDeleteDependents,
 				metav1.FinalizerOrphanDependents,
-			}}}},
+			}}},
 			want: []string{},
 		},
 		"KeepsControllerFinalizers": {
 			reason: "Finalizers that don't belong to the garbage collector must be kept, in order.",
-			args: args{o: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Finalizers: []string{
+			args: args{o: &corev1.Pod{Finalizers: []string{
 				metav1.FinalizerDeleteDependents,
 				"example.org/first",
 				metav1.FinalizerOrphanDependents,
 				"example.org/second",
-			}}}},
+			}}},
 			want: []string{"example.org/first", "example.org/second"},
 		},
 	}
@@ -665,10 +627,8 @@ func TestAddLabels(t *testing.T) {
 		"ExistingLabels": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Labels: map[string]string{
-							existingKey: existingValue,
-						},
+					Labels: map[string]string{
+						existingKey: existingValue,
 					},
 				},
 				labels: map[string]string{key: value},
@@ -715,11 +675,9 @@ func TestRemoveLabels(t *testing.T) {
 		"ExistingLabels": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Labels: map[string]string{
-							keyA: valueA,
-							keyB: valueB,
-						},
+					Labels: map[string]string{
+						keyA: valueA,
+						keyB: valueB,
 					},
 				},
 				labels: []string{keyA},
@@ -763,10 +721,8 @@ func TestAddAnnotations(t *testing.T) {
 		"ExistingAnnotations": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Annotations: map[string]string{
-							existingKey: existingValue,
-						},
+					Annotations: map[string]string{
+						existingKey: existingValue,
 					},
 				},
 				annotations: map[string]string{key: value},
@@ -813,11 +769,9 @@ func TestRemoveAnnotations(t *testing.T) {
 		"ExistingAnnotations": {
 			args: args{
 				o: &corev1.Pod{
-					ObjectMeta: metav1.ObjectMeta{
-						Annotations: map[string]string{
-							keyA: valueA,
-							keyB: valueB,
-						},
+					Annotations: map[string]string{
+						keyA: valueA,
+						keyB: valueB,
 					},
 				},
 				annotations: []string{keyA},
@@ -853,11 +807,11 @@ func TestWasDeleted(t *testing.T) {
 		want bool
 	}{
 		"ObjectWasDeleted": {
-			o:    &corev1.Pod{ObjectMeta: metav1.ObjectMeta{DeletionTimestamp: &now}},
+			o:    &corev1.Pod{DeletionTimestamp: &now},
 			want: true,
 		},
 		"ObjectWasNotDeleted": {
-			o:    &corev1.Pod{ObjectMeta: metav1.ObjectMeta{DeletionTimestamp: nil}},
+			o:    &corev1.Pod{DeletionTimestamp: nil},
 			want: false,
 		},
 	}
@@ -881,11 +835,11 @@ func TestWasCreated(t *testing.T) {
 		want bool
 	}{
 		"ObjectWasCreated": {
-			o:    &corev1.Pod{ObjectMeta: metav1.ObjectMeta{CreationTimestamp: now}},
+			o:    &corev1.Pod{CreationTimestamp: now},
 			want: true,
 		},
 		"ObjectWasNotCreated": {
-			o:    &corev1.Pod{ObjectMeta: metav1.ObjectMeta{CreationTimestamp: zero}},
+			o:    &corev1.Pod{CreationTimestamp: zero},
 			want: false,
 		},
 	}
@@ -906,7 +860,7 @@ func TestGetExternalName(t *testing.T) {
 		want string
 	}{
 		"ExternalNameExists": {
-			o:    &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{AnnotationKeyExternalName: name}}},
+			o:    &corev1.Pod{Annotations: map[string]string{AnnotationKeyExternalName: name}},
 			want: name,
 		},
 		"NoExternalName": {
@@ -934,7 +888,7 @@ func TestSetExternalName(t *testing.T) {
 		"SetsTheCorrectKey": {
 			o:    &corev1.Pod{},
 			name: name,
-			want: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{AnnotationKeyExternalName: name}}},
+			want: &corev1.Pod{Annotations: map[string]string{AnnotationKeyExternalName: name}},
 		},
 	}
 
@@ -957,7 +911,7 @@ func TestGetExternalCreatePending(t *testing.T) {
 		want time.Time
 	}{
 		"ExternalCreatePendingExists": {
-			o:    &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{AnnotationKeyExternalCreatePending: now.Format(time.RFC3339)}}},
+			o:    &corev1.Pod{Annotations: map[string]string{AnnotationKeyExternalCreatePending: now.Format(time.RFC3339)}},
 			want: now,
 		},
 		"NoExternalCreatePending": {
@@ -987,7 +941,7 @@ func TestSetExternalCreatePending(t *testing.T) {
 		"SetsTheCorrectKey": {
 			o:    &corev1.Pod{},
 			t:    now,
-			want: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{AnnotationKeyExternalCreatePending: now.Format(time.RFC3339)}}},
+			want: &corev1.Pod{Annotations: map[string]string{AnnotationKeyExternalCreatePending: now.Format(time.RFC3339)}},
 		},
 	}
 
@@ -1010,7 +964,7 @@ func TestGetExternalCreateSucceeded(t *testing.T) {
 		want time.Time
 	}{
 		"ExternalCreateTimeExists": {
-			o:    &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{AnnotationKeyExternalCreateSucceeded: now.Format(time.RFC3339)}}},
+			o:    &corev1.Pod{Annotations: map[string]string{AnnotationKeyExternalCreateSucceeded: now.Format(time.RFC3339)}},
 			want: now,
 		},
 		"NoExternalCreateTime": {
@@ -1040,7 +994,7 @@ func TestSetExternalCreateSucceeded(t *testing.T) {
 		"SetsTheCorrectKey": {
 			o:    &corev1.Pod{},
 			t:    now,
-			want: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{AnnotationKeyExternalCreateSucceeded: now.Format(time.RFC3339)}}},
+			want: &corev1.Pod{Annotations: map[string]string{AnnotationKeyExternalCreateSucceeded: now.Format(time.RFC3339)}},
 		},
 	}
 
@@ -1063,7 +1017,7 @@ func TestGetExternalCreateFailed(t *testing.T) {
 		want time.Time
 	}{
 		"ExternalCreateFailedExists": {
-			o:    &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{AnnotationKeyExternalCreateFailed: now.Format(time.RFC3339)}}},
+			o:    &corev1.Pod{Annotations: map[string]string{AnnotationKeyExternalCreateFailed: now.Format(time.RFC3339)}},
 			want: now,
 		},
 		"NoExternalCreateFailed": {
@@ -1093,7 +1047,7 @@ func TestSetExternalCreateFailed(t *testing.T) {
 		"SetsTheCorrectKey": {
 			o:    &corev1.Pod{},
 			t:    now,
-			want: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{AnnotationKeyExternalCreateFailed: now.Format(time.RFC3339)}}},
+			want: &corev1.Pod{Annotations: map[string]string{AnnotationKeyExternalCreateFailed: now.Format(time.RFC3339)}},
 		},
 	}
 
@@ -1180,43 +1134,43 @@ func TestExternalCreateIncomplete(t *testing.T) {
 		},
 		"CreateSucceeded": {
 			reason: "If Create succeeded since it was pending, it's complete.",
-			o: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+			o: &corev1.Pod{Annotations: map[string]string{
 				AnnotationKeyExternalCreateFailed:    evenEarlier,
 				AnnotationKeyExternalCreatePending:   earlier,
 				AnnotationKeyExternalCreateSucceeded: now,
-			}}},
+			}},
 			want: false,
 		},
 		"CreateFailed": {
 			reason: "If Create failed since it was pending, it's complete.",
-			o: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+			o: &corev1.Pod{Annotations: map[string]string{
 				AnnotationKeyExternalCreateSucceeded: evenEarlier,
 				AnnotationKeyExternalCreatePending:   earlier,
 				AnnotationKeyExternalCreateFailed:    now,
-			}}},
+			}},
 			want: false,
 		},
 		"CreateNeverCompleted": {
 			reason: "If Create was pending but never succeeded or failed, it's incomplete.",
-			o: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+			o: &corev1.Pod{Annotations: map[string]string{
 				AnnotationKeyExternalCreatePending: earlier,
-			}}},
+			}},
 			want: true,
 		},
 		"RecreateNeverCompleted": {
 			reason: "If Create is pending and there's an older success we're probably trying to recreate a deleted external resource, and it's incomplete.",
-			o: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+			o: &corev1.Pod{Annotations: map[string]string{
 				AnnotationKeyExternalCreateSucceeded: earlier,
 				AnnotationKeyExternalCreatePending:   now,
-			}}},
+			}},
 			want: true,
 		},
 		"RetryNeverCompleted": {
 			reason: "If Create is pending and there's an older failure we're probably trying to recreate a deleted external resource, and it's incomplete.",
-			o: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+			o: &corev1.Pod{Annotations: map[string]string{
 				AnnotationKeyExternalCreateFailed:  earlier,
 				AnnotationKeyExternalCreatePending: now,
-			}}},
+			}},
 			want: true,
 		},
 	}
@@ -1283,29 +1237,29 @@ func TestGetPollInterval(t *testing.T) {
 			o: &corev1.Pod{},
 		},
 		"EmptyAnnotation": {
-			o: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+			o: &corev1.Pod{Annotations: map[string]string{
 				AnnotationKeyPollInterval: "",
-			}}},
+			}},
 		},
 		"InvalidDuration": {
-			o: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+			o: &corev1.Pod{Annotations: map[string]string{
 				AnnotationKeyPollInterval: "not-a-duration",
-			}}},
+			}},
 		},
 		"NegativeDuration": {
-			o: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+			o: &corev1.Pod{Annotations: map[string]string{
 				AnnotationKeyPollInterval: "-5m",
-			}}},
+			}},
 		},
 		"ZeroDuration": {
-			o: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+			o: &corev1.Pod{Annotations: map[string]string{
 				AnnotationKeyPollInterval: "0s",
-			}}},
+			}},
 		},
 		"ValidDuration": {
-			o: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+			o: &corev1.Pod{Annotations: map[string]string{
 				AnnotationKeyPollInterval: "24h",
-			}}},
+			}},
 			wantDur:  24 * time.Hour,
 			wantBool: true,
 		},
@@ -1333,14 +1287,14 @@ func TestGetReconcileRequest(t *testing.T) {
 			o: &corev1.Pod{},
 		},
 		"EmptyAnnotation": {
-			o: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+			o: &corev1.Pod{Annotations: map[string]string{
 				AnnotationKeyReconcileRequestedAt: "",
-			}}},
+			}},
 		},
 		"HasToken": {
-			o: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{
+			o: &corev1.Pod{Annotations: map[string]string{
 				AnnotationKeyReconcileRequestedAt: "2024-01-15T10:30:00Z",
-			}}},
+			}},
 			wantToken: "2024-01-15T10:30:00Z",
 			wantBool:  true,
 		},
