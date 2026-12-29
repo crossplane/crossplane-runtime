@@ -41,7 +41,7 @@
             inherit system;
             overlays = [
               gomod2nix.overlays.default
-              (_final: _prev: {
+              (_final: prev: {
                 # Allow use of pkgs.unstable.<package-name> to pull individual
                 # packages from nixpkgs-unstable.
                 unstable = import nixpkgs-unstable {
