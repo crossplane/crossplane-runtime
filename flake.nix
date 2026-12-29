@@ -41,9 +41,12 @@
             inherit system;
             overlays = [
               gomod2nix.overlays.default
-              (_final: _prev: {
-                go = nixpkgs-unstable.legacyPackages.${system}.go_1_27;
-                inherit (nixpkgs-unstable.legacyPackages.${system}) go_1_27;
+              (_final: prev: {
+                # Allow use of pkgs.unstable.<package-name> to pull individual
+                # packages from nixpkgs-unstable.
+                unstable = import nixpkgs-unstable {
+                  inherit (prev.stdenv.hostPlatform) system;
+                };
               })
             ];
           };
@@ -88,7 +91,7 @@
               pkgs.coreutils
               pkgs.gnused
               pkgs.ncurses
-              pkgs.go
+              pkgs.unstable.go_1_27
               pkgs.golangci-lint
               pkgs.gomod2nix
 
