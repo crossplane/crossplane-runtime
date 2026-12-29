@@ -20,6 +20,7 @@
       src = self;
       pwd = self;
       modules = ../gomod2nix.toml;
+      go = pkgs.unstable.go_1_27;
 
       CGO_ENABLED = "0";
 
@@ -47,6 +48,7 @@
       src = self;
       pwd = self;
       modules = ../gomod2nix.toml;
+      go = pkgs.unstable.go_1_27;
 
       CGO_ENABLED = "0";
 
@@ -77,6 +79,7 @@
       src = self;
       pwd = self;
       modules = ../gomod2nix.toml;
+      go = pkgs.unstable.go_1_27;
 
       CGO_ENABLED = "0";
 

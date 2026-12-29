@@ -21,7 +21,7 @@
     program = pkgs.lib.getExe (
       pkgs.writeShellApplication {
         name = "crossplane-runtime-test";
-        runtimeInputs = [ pkgs.go ];
+        runtimeInputs = [ pkgs.unstable.go_1_27 ];
         inheritPath = false;
         text = ''
           export CGO_ENABLED=0
@@ -43,7 +43,7 @@
         pkgs.writeShellApplication {
           name = "crossplane-runtime-lint";
           runtimeInputs = [
-            pkgs.go
+            pkgs.unstable.go_1_27
             pkgs.golangci-lint
           ];
           inheritPath = false;
@@ -65,7 +65,7 @@
         name = "crossplane-runtime-generate";
         runtimeInputs = [
           pkgs.coreutils
-          pkgs.go
+          pkgs.unstable.go_1_27
           pkgs.buf
           pkgs.protoc-gen-go
           pkgs.protoc-gen-go-grpc
@@ -92,7 +92,7 @@
       pkgs.writeShellApplication {
         name = "crossplane-runtime-tidy";
         runtimeInputs = [
-          pkgs.go
+          pkgs.unstable.go_1_27
           pkgs.gomod2nix
         ];
         inheritPath = false;
