@@ -574,8 +574,8 @@ schema = 3
     hash = 'sha256-XubZAHzCVRp9eaS0iPqhKfKvspscOOL83HW4OrjU3sQ='
 
   [mod.'go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc']
-    version = 'v1.45.0'
-    hash = 'sha256-fqrhkxeR2Go6sA9W9xKRYpXQfHBZ78/7MVWnyuRpWSU='
+    version = 'v1.48.0'
+    hash = 'sha256-bbpv/PdgcYtLdEZXtY4/MFb6UK2XOmeM1P3Gs/yCqAY='
 
   [mod.'go.opentelemetry.io/otel/log']
     version = 'v1.48.0'
@@ -650,8 +650,8 @@ schema = 3
     hash = 'sha256-L3Xy24GTtcDHmMgc9rlgUm3GrxFO7XQKJhfYIr3li1s='
 
   [mod.'google.golang.org/genproto/googleapis/api']
-    version = 'v0.0.0-20261118221215-c8830f628b3f'
-    hash = 'sha256-m7LuG0iABzA5uDG5LSDaZ+cBBy3SWpkaR8OiRxiHnX8='
+    version = 'v0.0.0-20261202194610-22e8acf14972'
+    hash = 'sha256-MdcYf84AdxTLShJMpb9QbUMWMOWf37ayB2WL7Ub/1d0='
 
   [mod.'google.golang.org/genproto/googleapis/rpc']
     version = 'v0.0.0-20261202194610-22e8acf14972'
