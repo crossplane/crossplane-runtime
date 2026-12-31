@@ -19,6 +19,7 @@ package parser
 import (
 	"bytes"
 	"context"
+	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -141,7 +142,7 @@ func TestParser(t *testing.T) {
 		"FsBackend": {
 			reason:  "should parse filesystem successfully",
 			parser:  New(metaScheme, objScheme),
-			backend: NewFsBackend(fs, FsDir("."), FsFilters(SkipDirs(), SkipNotYAML(), SkipPath(".crossplane/*"))),
+			backend: NewFsBackend(fs, FsDir("."), FsFilters(SkipDirs(), SkipNotYAML(), SkipPathInRoot(".crossplane/*", "."))),
 			pkg: &Package{
 				meta:    []runtime.Object{deploy},
 				objects: []runtime.Object{crd, crd, crd, crd},
@@ -150,7 +151,7 @@ func TestParser(t *testing.T) {
 		"FsBackendCommentedOut": {
 			reason:  "should parse filesystem successfully even if all the files are commented out",
 			parser:  New(metaScheme, objScheme),
-			backend: NewFsBackend(commentedFs, FsDir("."), FsFilters(SkipDirs(), SkipNotYAML(), SkipPath(".crossplane/*"))),
+			backend: NewFsBackend(commentedFs, FsDir("."), FsFilters(SkipDirs(), SkipNotYAML(), SkipPathInRoot(".crossplane/*", "."))),
 			pkg: &Package{
 				meta:    nil,
 				objects: nil,
@@ -168,7 +169,7 @@ func TestParser(t *testing.T) {
 		"FsBackendAll": {
 			reason:  "should parse filesystem successfully with multiple objects in single file",
 			parser:  New(metaScheme, objScheme),
-			backend: NewFsBackend(allFs, FsDir("."), FsFilters(SkipDirs(), SkipNotYAML(), SkipPath(".crossplane/*"))),
+			backend: NewFsBackend(allFs, FsDir("."), FsFilters(SkipDirs(), SkipNotYAML(), SkipPathInRoot(".crossplane/*", "."))),
 			pkg: &Package{
 				meta:    []runtime.Object{deploy},
 				objects: []runtime.Object{crd},
@@ -215,6 +216,91 @@ func TestParser(t *testing.T) {
 				return i.GetObjectKind().GroupVersionKind().String() > j.GetObjectKind().GroupVersionKind().String()
 			})); diff != "" {
 				t.Errorf("Meta: -want, +got:\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestSkipPathInRoot(t *testing.T) {
+	cases := map[string]struct {
+		reason string
+		args   struct {
+			pattern string
+			root    string
+			path    string
+		}
+		want struct {
+			skip bool
+			err  bool
+		}
+	}{
+		"RecursiveDoubleStar": {
+			reason: "should match recursive ** pattern",
+			args:   struct{ pattern, root, path string }{pattern: "**/*.yaml", root: ".", path: "a/b/c/file.yaml"},
+			want:   struct{ skip, err bool }{skip: true, err: false},
+		},
+		"RecursiveDoubleStarNoMatch": {
+			reason: "should not match recursive ** pattern for wrong extension",
+			args:   struct{ pattern, root, path string }{pattern: "**/*.yaml", root: ".", path: "a/b/c/file.txt"},
+			want:   struct{ skip, err bool }{skip: false, err: false},
+		},
+		"NonDotRoot": {
+			reason: "should match with non-dot root",
+			args:   struct{ pattern, root, path string }{pattern: "*.yaml", root: "pkg", path: "pkg/file.yaml"},
+			want:   struct{ skip, err bool }{skip: true, err: false},
+		},
+		"NonDotRootNoMatch": {
+			reason: "should not match pattern for wrong extension even outside root",
+			args:   struct{ pattern, root, path string }{pattern: "*.txt", root: "pkg", path: "other/file.yaml"},
+			want:   struct{ skip, err bool }{skip: false, err: false},
+		},
+		"QuestionMark": {
+			reason: "should match ? single character wildcard",
+			args:   struct{ pattern, root, path string }{pattern: "file?.yaml", root: ".", path: "file1.yaml"},
+			want:   struct{ skip, err bool }{skip: true, err: false},
+		},
+		"CharacterClass": {
+			reason: "should match character class [abc]",
+			args:   struct{ pattern, root, path string }{pattern: "file[123].yaml", root: ".", path: "file2.yaml"},
+			want:   struct{ skip, err bool }{skip: true, err: false},
+		},
+		"CharacterClassNoMatch": {
+			reason: "should not match character class for excluded char",
+			args:   struct{ pattern, root, path string }{pattern: "file[123].yaml", root: ".", path: "file4.yaml"},
+			want:   struct{ skip, err bool }{skip: false, err: false},
+		},
+		"LegacySkipPath": {
+			reason: "legacy SkipPath should use filepath.Match on the full path",
+			args: struct{ pattern, root, path string }{
+				pattern: filepath.Join("any", "path", "*.yaml"),
+				root:    "",
+				path:    filepath.Join("any", "path", "file.yaml"),
+			},
+			want: struct{ skip, err bool }{skip: true, err: false},
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			var fn FilterFn
+			if tc.args.root == "" {
+				fn = SkipPath(tc.args.pattern)
+			} else {
+				fn = SkipPathInRoot(tc.args.pattern, tc.args.root)
+			}
+
+			skip, err := fn(tc.args.path, nil)
+			if tc.want.err {
+				if err == nil {
+					t.Fatalf("fn(%q) expected an error, got nil", tc.args.path)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("fn(%q) unexpected error: %v", tc.args.path, err)
+			}
+			if skip != tc.want.skip {
+				t.Errorf("fn(%q) = %v, want %v", tc.args.path, skip, tc.want.skip)
 			}
 		})
 	}

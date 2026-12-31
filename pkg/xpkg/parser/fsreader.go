@@ -17,11 +17,12 @@ limitations under the License.
 package parser
 
 import (
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
 
+	"github.com/bmatcuk/doublestar/v4"
+	"github.com/crossplane/crossplane-runtime/v2/pkg/errors"
 	"github.com/spf13/afero"
 )
 
@@ -49,10 +50,27 @@ type FsReadCloser struct {
 // cause the FsReadCloser to stop walking the filesystem and return.
 type FilterFn func(path string, info os.FileInfo) (bool, error)
 
-// SkipPath skips files at a certain path.
+// SkipPath skips files at a certain path. The pattern is matched against the
+// full path using filepath.Match (legacy behavior for backward compatibility).
 func SkipPath(pattern string) FilterFn {
 	return func(path string, _ os.FileInfo) (bool, error) {
 		return filepath.Match(pattern, path)
+	}
+}
+
+// SkipPathInRoot skips files at a certain path relative to the given root directory.
+// The pattern is matched against the relative path from the root directory using
+// doublestar glob matching, supporting wildcards like *, **, ?, and character classes.
+// Path separators are normalized to forward slashes for cross-platform compatibility.
+func SkipPathInRoot(pattern string, root string) FilterFn {
+	return func(path string, _ os.FileInfo) (bool, error) {
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return false, errors.Wrapf(err, "cannot make %q relative to root %q for skip pattern %q; both root and file path must be both absolute or both relative", path, root, pattern)
+		}
+		// Normalize path separators to forward slashes for doublestar matching
+		rel = filepath.ToSlash(rel)
+		return doublestar.Match(pattern, rel)
 	}
 }
 
