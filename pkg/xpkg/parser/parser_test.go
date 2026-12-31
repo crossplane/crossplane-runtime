@@ -19,12 +19,12 @@ package parser
 import (
 	"bytes"
 	"context"
+	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/spf13/afero"
-	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
 	apiextensions "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1beta1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -270,9 +270,13 @@ func TestSkipPathInRoot(t *testing.T) {
 			want:   struct{ skip, err bool }{skip: false, err: false},
 		},
 		"LegacySkipPath": {
-			reason: "legacy SkipPath should use filepath.Match on full path",
-			args:   struct{ pattern, root, path string }{pattern: "*.yaml", root: "", path: "any/path/file.yaml"},
-			want:   struct{ skip, err bool }{skip: true, err: false},
+			reason: "legacy SkipPath should use filepath.Match on the full path",
+			args: struct{ pattern, root, path string }{
+				pattern: filepath.Join("any", "path", "*.yaml"),
+				root:    "",
+				path:    filepath.Join("any", "path", "file.yaml"),
+			},
+			want: struct{ skip, err bool }{skip: true, err: false},
 		},
 	}
 
@@ -287,11 +291,17 @@ func TestSkipPathInRoot(t *testing.T) {
 
 			skip, err := fn(tc.args.path, nil)
 			if tc.want.err {
-				require.Error(t, err)
-			} else {
-				require.NoError(t, err)
+				if err == nil {
+					t.Fatalf("fn(%q) expected an error, got nil", tc.args.path)
+				}
+				return
 			}
-			require.Equal(t, tc.want.skip, skip)
+			if err != nil {
+				t.Fatalf("fn(%q) unexpected error: %v", tc.args.path, err)
+			}
+			if skip != tc.want.skip {
+				t.Errorf("fn(%q) = %v, want %v", tc.args.path, skip, tc.want.skip)
+			}
 		})
 	}
 }
