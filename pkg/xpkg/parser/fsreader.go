@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/bmatcuk/doublestar/v4"
 	"github.com/spf13/afero"
 )
 
@@ -49,9 +50,27 @@ type FsReadCloser struct {
 // cause the FsReadCloser to stop walking the filesystem and return.
 type FilterFn func(path string, info os.FileInfo) (bool, error)
 
-// SkipPath skips files at a certain path.
-func SkipPath(pattern string) FilterFn {
+// SkipPath skips files at a certain path. The pattern is matched against the
+// relative path from the root directory using doublestar glob matching,
+// supporting wildcards like *, **, ?, and character classes.
+// If root is empty, the pattern is treated as a filepath.Match pattern against
+// the full path (legacy behavior for backward compatibility).
+func SkipPath(pattern string, root ...string) FilterFn {
+	var rootDir string
+	if len(root) > 0 {
+		rootDir = root[0]
+	}
 	return func(path string, _ os.FileInfo) (bool, error) {
+		if rootDir != "" {
+			rel, err := filepath.Rel(rootDir, path)
+			if err != nil {
+				return false, err
+			}
+			// Normalize path separators to forward slashes for doublestar matching
+			rel = filepath.ToSlash(rel)
+			return doublestar.Match(pattern, rel)
+		}
+		// Legacy behavior: match against full path
 		return filepath.Match(pattern, path)
 	}
 }

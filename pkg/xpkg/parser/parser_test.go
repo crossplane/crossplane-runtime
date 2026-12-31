@@ -141,7 +141,7 @@ func TestParser(t *testing.T) {
 		"FsBackend": {
 			reason:  "should parse filesystem successfully",
 			parser:  New(metaScheme, objScheme),
-			backend: NewFsBackend(fs, FsDir("."), FsFilters(SkipDirs(), SkipNotYAML(), SkipPath(".crossplane/*"))),
+			backend: NewFsBackend(fs, FsDir("."), FsFilters(SkipDirs(), SkipNotYAML(), SkipPath(".crossplane/*", "."))),
 			pkg: &Package{
 				meta:    []runtime.Object{deploy},
 				objects: []runtime.Object{crd, crd, crd, crd},
@@ -150,7 +150,7 @@ func TestParser(t *testing.T) {
 		"FsBackendCommentedOut": {
 			reason:  "should parse filesystem successfully even if all the files are commented out",
 			parser:  New(metaScheme, objScheme),
-			backend: NewFsBackend(commentedFs, FsDir("."), FsFilters(SkipDirs(), SkipNotYAML(), SkipPath(".crossplane/*"))),
+			backend: NewFsBackend(commentedFs, FsDir("."), FsFilters(SkipDirs(), SkipNotYAML(), SkipPath(".crossplane/*", "."))),
 			pkg: &Package{
 				meta:    nil,
 				objects: nil,
@@ -168,7 +168,7 @@ func TestParser(t *testing.T) {
 		"FsBackendAll": {
 			reason:  "should parse filesystem successfully with multiple objects in single file",
 			parser:  New(metaScheme, objScheme),
-			backend: NewFsBackend(allFs, FsDir("."), FsFilters(SkipDirs(), SkipNotYAML(), SkipPath(".crossplane/*"))),
+			backend: NewFsBackend(allFs, FsDir("."), FsFilters(SkipDirs(), SkipNotYAML(), SkipPath(".crossplane/*", "."))),
 			pkg: &Package{
 				meta:    []runtime.Object{deploy},
 				objects: []runtime.Object{crd},
