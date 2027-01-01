@@ -286,6 +286,124 @@ func TestBuildExamples(t *testing.T) {
 	}
 }
 
+func TestBuildDeterministic(t *testing.T) {
+	// yaml.v2 doesn't sort this XRD's interval* property names consistently, so
+	// its output depends on Go's randomized map iteration order.
+	xrd, err := os.ReadFile("testdata/unstable_keys_xrd.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	meta := []byte(`apiVersion: meta.pkg.crossplane.io/v1
+kind: Configuration
+metadata:
+  name: deterministic
+`)
+
+	pkgp, _ := yamlParser()
+
+	fs := afero.NewMemMapFs()
+	_ = afero.WriteFile(fs, "/ws/crossplane.yaml", meta, os.ModePerm)
+	_ = afero.WriteFile(fs, "/ws/apis/xrd.yaml", xrd, os.ModePerm)
+
+	build := func() v1.Hash {
+		t.Helper()
+
+		builder := New(
+			parser.NewFsBackend(fs, parser.FsDir("/ws"), parser.FsFilters(parser.SkipDirs(), parser.SkipNotYAML())),
+			parser.NewFsBackend(fs, parser.FsDir("/ws/examples")),
+			pkgp,
+			examples.New(),
+		)
+
+		img, _, err := builder.Build(t.Context())
+		if err != nil {
+			t.Fatalf("Build(...): unexpected error: %v", err)
+		}
+
+		digest, err := img.Digest()
+		if err != nil {
+			t.Fatalf("Digest(): unexpected error: %v", err)
+		}
+
+		return digest
+	}
+
+	want := build()
+
+	for range 50 {
+		if diff := cmp.Diff(want, build()); diff != "" {
+			t.Fatalf("\nBuilding the same package repeatedly should always produce the same digest.\nBuild(...): -want, +got:\n%s", diff)
+		}
+	}
+}
+
+func TestJSONToYAML(t *testing.T) {
+	type want struct {
+		y   string
+		err error
+	}
+
+	cases := map[string]struct {
+		reason string
+		j      string
+		want   want
+	}{
+		"PreserveOrder": {
+			reason: "Keys should stay in the order they appear in the JSON, including in nested objects and arrays.",
+			j:      `{"z":{"b10":1,"b9":2,"a":3},"a":[{"y":1,"x":2}]}`,
+			want: want{
+				y: `z:
+  b10: 1
+  b9: 2
+  a: 3
+a:
+- "y": 1
+  x: 2
+`,
+			},
+		},
+		"PreserveTypes": {
+			reason: "Values should keep their JSON types.",
+			j:      `{"int":9007199254740993,"float":1.5,"bool":true,"null":null,"object":{},"array":[],"quotedInt":"1","quotedBool":"true","lines":"a\nb\n"}`,
+			want: want{
+				y: `int: 9007199254740993
+float: 1.5
+bool: true
+"null": null
+object: {}
+array: []
+quotedInt: "1"
+quotedBool: "true"
+lines: |
+  a
+  b
+`,
+			},
+		},
+		"InvalidJSON": {
+			reason: "We should return an error if the JSON can't be parsed.",
+			j:      `{`,
+			want: want{
+				err: cmpopts.AnyError,
+			},
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			y, err := jsonToYAML([]byte(tc.j))
+			if diff := cmp.Diff(tc.want.err, err, cmpopts.EquateErrors()); diff != "" {
+				t.Errorf("\n%s\njsonToYAML(...): -want err, +got err:\n%s", tc.reason, diff)
+			}
+
+			if diff := cmp.Diff(tc.want.y, string(y)); diff != "" {
+				t.Errorf("\n%s\njsonToYAML(...): -want, +got:\n%s", tc.reason, diff)
+			}
+		})
+	}
+}
+
 type xpkgContents struct {
 	labels   []string
 	pkgBytes []byte

@@ -28,6 +28,7 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/empty"
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
+	"go.yaml.in/yaml/v2"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/serializer/json"
 
@@ -48,6 +49,7 @@ const (
 	errConfigFile        = "failed to get config file from image"
 	errMutateConfig      = "failed to mutate config for image"
 	errBuildObjectScheme = "failed to build scheme for package encoder"
+	errEncodeObject      = "failed to encode package object"
 )
 
 // annotatedTeeReadCloser is a copy of io.TeeReader that implements
@@ -247,25 +249,58 @@ func encode(pkg parser.Lintable) (*bytes.Buffer, error) {
 		return nil, errors.New(errBuildObjectScheme)
 	}
 
-	do := json.NewSerializerWithOptions(json.DefaultMetaFactory, objScheme, objScheme, json.SerializerOptions{Yaml: true})
+	do := json.NewSerializerWithOptions(json.DefaultMetaFactory, objScheme, objScheme, json.SerializerOptions{})
 
 	pkgBuf.WriteString("---\n")
 
-	if err = do.Encode(pkg.GetMeta()[0], pkgBuf); err != nil {
-		return nil, errors.Wrap(err, errBuildObjectScheme)
+	if err = encodeYAML(do, pkg.GetMeta()[0], pkgBuf); err != nil {
+		return nil, errors.Wrap(err, errEncodeObject)
 	}
 
 	pkgBuf.WriteString("---\n")
 
 	for _, o := range pkg.GetObjects() {
-		if err = do.Encode(o, pkgBuf); err != nil {
-			return nil, errors.Wrap(err, errBuildObjectScheme)
+		if err = encodeYAML(do, o, pkgBuf); err != nil {
+			return nil, errors.Wrap(err, errEncodeObject)
 		}
 
 		pkgBuf.WriteString("---\n")
 	}
 
 	return pkgBuf, nil
+}
+
+// encodeYAML uses the supplied JSON encoder to write an object to w as YAML.
+//
+// We don't use the Kubernetes serializer's YAML mode because its output isn't
+// deterministic. It sorts mapping keys using a comparison that isn't transitive
+// for some sets of keys that contain digits.
+func encodeYAML(e runtime.Encoder, o runtime.Object, w io.Writer) error {
+	j := new(bytes.Buffer)
+	if err := e.Encode(o, j); err != nil {
+		return err
+	}
+
+	y, err := jsonToYAML(j.Bytes())
+	if err != nil {
+		return err
+	}
+
+	_, err = w.Write(y)
+
+	return err
+}
+
+// jsonToYAML converts a JSON object to YAML, preserving the order of its keys.
+func jsonToYAML(j []byte) ([]byte, error) {
+	// JSON is a subset of YAML. Unmarshaling to a MapSlice preserves the order
+	// of keys at all levels of nesting, not only at the top level.
+	var o yaml.MapSlice
+	if err := yaml.Unmarshal(j, &o); err != nil {
+		return nil, err
+	}
+
+	return yaml.Marshal(o)
 }
 
 // SkipContains supplies a FilterFn that skips paths that contain the give pattern.
